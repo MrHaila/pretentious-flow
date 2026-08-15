@@ -148,6 +148,22 @@ describe("request scheduling", () => {
     expect(transport.sent.filter((m) => m.type === "render")).toHaveLength(2);
   });
 
+  it("a full render drops a queued pending draft so it cannot supersede the full", async () => {
+    const { client, transport } = await booted();
+    client.request(config, { dims, draft: true }); // v1 in flight
+    client.request(config, { dims, draft: true }); // queued pending (no version bump)
+    client.request(config, { dims }); // v2 full — pending must be discarded
+    transport.receive(frame(1)); // in-flight draft resolves; nothing pending flushes
+    const sent = transport.sent.filter((m) => m.type === "render");
+    expect(sent).toHaveLength(2); // draft v1 + full v2 only
+    expect(sent[1].version).toBe(2);
+    const fresh = fakeBitmap();
+    const seen: number[] = [];
+    client.onFrame((f) => seen.push(f.version));
+    transport.receive(frame(2, fresh)); // full is current → displayed
+    expect(seen).toEqual([2]);
+  });
+
   it("delivers frames to subscribers and closes stale bitmaps", async () => {
     const { client, transport } = await booted();
     const seen: number[] = [];

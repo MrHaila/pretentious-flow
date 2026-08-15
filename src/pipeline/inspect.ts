@@ -44,7 +44,6 @@ export function drawFieldArrows(
   for (let gy = 0; gy < grid.rows; gy++) {
     for (let gx = 0; gx < grid.cols; gx++) {
       const a = grid.angles[gy * grid.cols + gx];
-      if (a === undefined) continue;
       const px = (gx + 0.5) * stepX;
       const py = (gy + 0.5) * stepY;
       const dx = Math.cos(a);

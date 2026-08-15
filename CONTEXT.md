@@ -49,14 +49,14 @@ The Stage that terminates Lines near the image edges (per-line thresholds, origi
 _Avoid_: thinking of it as a width multiplier
 
 **Background**:
-The Stage that paints the background color (hue + lightness) and composites the colored Lines onto it.
-_Avoid_: rasterize (former stage name)
+The Stage that paints the background color (hue + lightness) and composites the colored Lines onto it. Runs as a GPU pass inside the render worker.
+_Avoid_: renderer (that's one stage), graph
 
 **Compositor**:
 The alpha-blend of fully-opaque stroked Lines over the background color, done inside Background.
 
 **Intermediates**:
-The named, stored outputs of every Stage in a Pipeline run; inspectable for debugging and reused across reruns.
+The named, stored outputs of every Stage in a Pipeline run; inspectable for debugging and reused across reruns. Geometry Stages run in the render worker and cross to the main thread structured-cloned (the Flow Field as a sampled angle grid); the pixel outputs arrive as transferred ImageBitmaps.
 
 **Image**:
 The final raster at a target resolution (5120×2880 for export; 0.5 for preview). The same picture at any scale: geometry is computed in normalized coordinates.

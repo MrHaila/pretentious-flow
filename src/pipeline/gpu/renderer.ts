@@ -5,12 +5,12 @@
 // (deterministic CPU readback for PNG export).
 
 import type { Line } from "../../lib/types";
-import type { Dims, PostConfig } from "../schemas";
+import type { BackgroundConfig, Dims, PostConfig } from "../schemas";
 import type { RenderOutput, RenderStats } from "./protocol";
 
 export interface RenderRequest {
   lines: Line[];
-  bg: { hue: number; lightness: number };
+  bg: BackgroundConfig;
   post: PostConfig;
   target: Dims;
 }

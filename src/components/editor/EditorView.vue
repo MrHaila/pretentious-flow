@@ -66,11 +66,12 @@ const drawColored = lazyDraw(
 );
 const drawBackground = lazyDraw(
   () => props.intermediates.background,
-  (background) => (ctx) => ctx.drawImage(background, 0, 0),
+  // explicit target size: draft bitmaps (512×288) scale up to the pane
+  (background) => (ctx) => ctx.drawImage(background, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height),
 );
 const drawImage = lazyDraw(
   () => props.intermediates.image,
-  (image) => (ctx) => ctx.drawImage(image, 0, 0),
+  (image) => (ctx) => ctx.drawImage(image, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height),
 );
 
 const rows = computed(() => {

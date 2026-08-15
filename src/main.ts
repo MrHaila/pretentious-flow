@@ -16,8 +16,8 @@ const router = createRouter({
 
 createApp(App).use(router).mount("#app");
 
-// Perf-gate bridge (pnpm test:render): the headed harness correlates input
-// timing against render-client events and worker GPU-submit counts.
+// Perf-gate bridge (pnpm test:render, dev server only): the headed harness
+// correlates input timing against render-client events and worker GPU submits.
 declare global {
   interface Window {
     __pf?: {
@@ -26,7 +26,9 @@ declare global {
     };
   }
 }
-window.__pf = {
-  renderEvents: () => renderClient.renderEvents(),
-  stats: () => renderClient.stats(),
-};
+if (import.meta.env.DEV) {
+  window.__pf = {
+    renderEvents: () => renderClient.renderEvents(),
+    stats: () => renderClient.stats(),
+  };
+}

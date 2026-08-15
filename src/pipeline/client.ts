@@ -9,7 +9,7 @@ import type { FrameMsg, RenderOutput, WorkerRequest, WorkerResponse } from "./gp
 /** Continuous-control draft resolution (ticket 06 Q4). */
 export const DRAFT_DIMS: Dims = { width: 512, height: 288 };
 
-const READY_TIMEOUT_MS = 15_000;
+const READY_TIMEOUT_MS = 5_000;
 const MAX_EVENTS = 1000;
 
 export interface WorkerTransport {
@@ -80,6 +80,8 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
   let lost = false;
   let disposed = false;
   let version = 0;
+  /** Export ids live in their own space — an export must not stale-date in-flight frames. */
+  let exportVersion = 0;
   let inFlight = false;
   let pendingDraft: PendingRequest | null = null;
   let lastFull: (PendingRequest & { version: number }) | null = null;
@@ -224,6 +226,7 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
         pendingDraft = p; // latest draft wins
         return;
       }
+      if (!opts.draft) pendingDraft = null; // a full supersedes any pending draft
       send(p, opts.draft ?? false);
     },
     exportPng(config) {
@@ -232,13 +235,13 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
           reject(new Error(lost ? "GPU device lost" : "worker not booted"));
           return;
         }
-        version++;
+        exportVersion++;
         const msg: Extract<WorkerRequest, { type: "export" }> = {
           type: "export",
-          version,
+          version: exportVersion,
           config: plain(config),
         };
-        exportResolvers.set(version, resolve);
+        exportResolvers.set(exportVersion, resolve);
         transport.postMessage(msg);
       });
     },

@@ -2,9 +2,11 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
+import GpuWarning from "../components/GpuWarning.vue";
 import { renderClient, DRAFT_DIMS } from "../pipeline/client";
 import type { Intermediates } from "../pipeline/intermediates";
 import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
+import { displayBitmap } from "../lib/bitmap";
 import { getSnapshot, saveSnapshot } from "../snapshots/api";
 import { loadConfig, reroll, setSeed, state } from "../state/store";
 
@@ -33,10 +35,7 @@ function flushStale(): void {
 }
 
 function display(bitmap: ImageBitmap): void {
-  const canvas = canvasRef.value;
-  if (!canvas) return;
-  const ctx = canvas.getContext("bitmaprenderer");
-  ctx?.transferFromImageBitmap(bitmap);
+  if (canvasRef.value) displayBitmap(canvasRef.value, bitmap);
 }
 
 const stopFrames = renderClient.onFrame((frame) => {
@@ -189,10 +188,7 @@ onBeforeUnmount(() => {
       @close="showEditor = false"
       @draft="onDraft"
     />
-    <div v-if="deviceLost" class="warning overlay" role="alert">
-      <h2>GPU device lost</h2>
-      <p>Reload to retry.</p>
-    </div>
+    <GpuWarning v-if="deviceLost" overlay title="GPU device lost" text="Reload to retry." />
   </main>
 </template>
 
@@ -246,29 +242,5 @@ onBeforeUnmount(() => {
   color: #e77;
   margin: 0;
   padding: 8px 16px;
-}
-
-.warning.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  margin: auto;
-  height: fit-content;
-  max-width: 420px;
-  padding: 24px;
-  border: 1px solid #4a3a3a;
-  border-radius: 8px;
-  background: #101014f0;
-  text-align: center;
-}
-
-.warning h2 {
-  margin: 0 0 8px;
-  color: #e77;
-}
-
-.warning p {
-  margin: 0;
-  color: #aa8;
 }
 </style>

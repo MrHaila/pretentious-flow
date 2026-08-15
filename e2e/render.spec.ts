@@ -123,8 +123,10 @@ test("freeze floor + draft latency + commit→full preview during a scripted dra
   const gaps = inputs.slice(1).map((inp, i) => inp.at - inputs[i].at);
   const maxGap = Math.max(...gaps);
 
-  // 2. draft latency: each input → next draft (512-wide) frame
-  const draftFrames = evs.filter((e) => e.kind === "frame" && e.dims.width === DRAFT_WIDTH);
+  // 2. draft latency: each input → next non-stale draft (512-wide) frame
+  const draftFrames = evs.filter(
+    (e) => e.kind === "frame" && !e.stale && e.dims.width === DRAFT_WIDTH,
+  );
   const latencies = inputs.map((inp) => {
     const f = draftFrames.find((e) => e.at >= inp.at);
     return f ? f.at - inp.at : Infinity;
