@@ -80,6 +80,8 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
   let lost = false;
   let disposed = false;
   let version = 0;
+  /** Latest version sent per consumer ("" = untagged viewer). A frame is stale only within its own consumer — thumbnails render concurrently. */
+  const consumerVersions = new Map<string, number>();
   /** Export ids live in their own space — an export must not stale-date in-flight frames. */
   let exportVersion = 0;
   let inFlight = false;
@@ -109,7 +111,7 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
       return; // boot resolves via its own listener below
     }
     if (msg.type === "frame") {
-      const stale = msg.version < version;
+      const stale = msg.version < (consumerVersions.get(msg.tag ?? "") ?? msg.version);
       record({ kind: "frame", version: msg.version, at: performance.now(), dims: msg.dims, stale });
       if (stale) {
         closeBitmaps(msg);
@@ -151,6 +153,7 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
     if (!transport || lost || disposed) return;
     version++;
     inFlight = true;
+    consumerVersions.set(p.tag ?? "", version);
     record({ kind: "request", version, at: performance.now(), dims: p.dims, stale: false });
     const msg: WorkerRequest = {
       type: "render",

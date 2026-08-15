@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRenderClient, type WorkerTransport } from "./client";
 import type { Config, Dims } from "./schemas";
-import type { WorkerRequest, WorkerResponse } from "./gpu/protocol";
+import type { FrameMsg, WorkerRequest, WorkerResponse } from "./gpu/protocol";
 
 const config: Config = {
   seed: "t",
@@ -73,7 +73,7 @@ class FakeTransport implements WorkerTransport {
   }
 }
 
-function frame(version: number, bitmap = fakeBitmap()): WorkerResponse {
+function frame(version: number, bitmap = fakeBitmap()): FrameMsg {
   return {
     type: "frame",
     version,
@@ -186,6 +186,58 @@ describe("request scheduling", () => {
     const fresh = frame(2);
     transport.receive(fresh);
     expect(seen).toEqual([2]);
+  });
+
+  it("delivers every tagged thumbnail frame — tags are independent consumers", async () => {
+    const { client, transport } = await booted();
+    const got: string[] = [];
+    const closes: Record<string, ReturnType<typeof vi.fn>> = {};
+    client.onFrame((f) => got.push(f.tag!));
+    // gallery mount: every SnapshotThumb requests in the same tick
+    for (const name of ["a", "b", "c"]) {
+      client.request(config, { dims, tag: `thumb:${name}` });
+    }
+    // worker serializes renders — frames return in send order
+    for (const m of transport.sent.filter((m) => m.type === "render")) {
+      const close = vi.fn();
+      closes[m.tag!] = close;
+      transport.receive({ ...frame(m.version, { close } as unknown as ImageBitmap), tag: m.tag });
+    }
+    expect(got).toEqual(["thumb:a", "thumb:b", "thumb:c"]);
+    for (const [tag, close] of Object.entries(closes)) {
+      expect(close, `${tag} bitmap must not be closed`).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a tagged re-request stales only that tag's older frame", async () => {
+    const { client, transport } = await booted();
+    const got: string[] = [];
+    client.onFrame((f) => got.push(f.tag!));
+    client.request(config, { dims, tag: "thumb:a" }); // v1
+    client.request(config, { dims, tag: "thumb:a" }); // v2 supersedes v1
+    client.request(config, { dims, tag: "thumb:b" }); // v3 independent
+    const staleClose = vi.fn();
+    transport.receive({
+      ...frame(1, { close: staleClose } as unknown as ImageBitmap),
+      tag: "thumb:a",
+    });
+    transport.receive({ ...frame(2), tag: "thumb:a" });
+    transport.receive({ ...frame(3), tag: "thumb:b" });
+    expect(staleClose).toHaveBeenCalled();
+    expect(got).toEqual(["thumb:a", "thumb:b"]);
+  });
+
+  it("tagged sends do not stale-date an in-flight untagged frame", async () => {
+    const { client, transport } = await booted();
+    const seen: number[] = [];
+    client.onFrame((f) => {
+      if (!f.tag) seen.push(f.version); // the viewer ignores tagged frames
+    });
+    client.request(config, { dims }); // v1 viewer full, untagged
+    client.request(config, { dims, tag: "thumb:x" }); // v2 tagged
+    transport.receive(frame(1)); // viewer frame must still land
+    transport.receive({ ...frame(2), tag: "thumb:x" });
+    expect(seen).toEqual([1]);
   });
 
   it("passes outputs and geo flags through", async () => {
