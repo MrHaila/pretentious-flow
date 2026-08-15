@@ -3,11 +3,15 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   testMatch: /.*\.spec\.ts/,
-  timeout: 120_000,
+  // fast failure: nothing here legitimately needs >10s (export ≈ 2.5s worst case)
+  timeout: 10_000,
+  expect: { timeout: 2_000 },
+  fullyParallel: true,
   use: { baseURL: "http://localhost:5173" },
   webServer: {
     command: "pnpm exec vp dev --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: true,
+    stdout: "ignore",
   },
 });

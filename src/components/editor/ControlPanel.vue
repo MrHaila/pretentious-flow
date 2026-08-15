@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import { reactive } from "vue";
 import { state, setSlice } from "../../state/store";
 import type { StageSlice } from "../../pipeline/schemas";
 import { formatValue, randomizeSlice, type StageControls } from "./controls";
 
 const props = defineProps<{ stage: StageControls }>();
 
+/** Live slider values while dragging — committed to the config on release. */
+const drafts = reactive<Record<string, number>>({});
+
 function sliceValues(): Record<string, unknown> {
   return state.config[props.stage.slice as StageSlice] as unknown as Record<string, unknown>;
 }
 
-function update(key: string, value: number | string): void {
+function commit(key: string, value: number | string): void {
+  delete drafts[key];
   setSlice(props.stage.slice, { ...sliceValues(), [key]: value });
 }
 
@@ -33,16 +38,19 @@ function randomize(): void {
           :min="control.min"
           :max="control.max"
           :step="control.step"
-          :value="sliceValues()[control.key] as number"
-          @input="update(control.key, parseFloat(($event.target as HTMLInputElement).value))"
+          :value="drafts[control.key] ?? (sliceValues()[control.key] as number)"
+          @input="drafts[control.key] = parseFloat(($event.target as HTMLInputElement).value)"
+          @change="commit(control.key, parseFloat(($event.target as HTMLInputElement).value))"
         />
-        <output>{{ formatValue(control, sliceValues()[control.key] as number) }}</output>
+        <output>{{
+          formatValue(control, (drafts[control.key] ?? sliceValues()[control.key]) as number)
+        }}</output>
       </template>
       <select
         v-else-if="control.type === 'select'"
         :id="`${stage.slice}-${control.key}`"
         :value="sliceValues()[control.key]"
-        @change="update(control.key, ($event.target as HTMLSelectElement).value)"
+        @change="commit(control.key, ($event.target as HTMLSelectElement).value)"
       >
         <option v-for="opt in control.options" :key="opt" :value="opt">{{ opt }}</option>
       </select>
@@ -51,9 +59,10 @@ function randomize(): void {
         :id="`${stage.slice}-${control.key}`"
         type="color"
         :value="sliceValues()[control.key]"
-        @input="update(control.key, ($event.target as HTMLInputElement).value)"
+        @change="commit(control.key, ($event.target as HTMLInputElement).value)"
       />
     </div>
+    <p class="hint">changes apply on release</p>
   </aside>
 </template>
 
@@ -80,6 +89,12 @@ h2 {
   margin: 0;
   color: #8bf;
   font-weight: 600;
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: #555;
+  font-size: 10px;
 }
 
 .row {
