@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Connect, Plugin } from "vite";
 import type { ServerResponse } from "node:http";
+import { randomName } from "./src/lib/names.js";
 
 const SNAPSHOTS_DIR = path.resolve(import.meta.dirname, "snapshots");
 const DEFAULT_SNAPSHOT_NAME = "first-light";
@@ -62,7 +63,7 @@ function sanitizeName(raw: string): string {
 /**
  * Dev-server middleware exposing Snapshots as JSON files under `snapshots/`.
  * GET /api/snapshots → names; GET /api/snapshots/:name → snapshot;
- * POST /api/snapshots → save (named by config.seed);
+ * POST /api/snapshots → save (mints a fresh two-word name);
  * PUT /api/snapshots/:name {name} → rename (name is the seed).
  * Seeds a default snapshot on first run.
  */
@@ -92,8 +93,12 @@ export function snapshotsPlugin(): Plugin {
           if (req.method === "POST") {
             const payload = JSON.parse(await readBody(req)) as SnapshotPayload;
             const config = payload.config as { seed?: string } | undefined;
-            const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-            const base = sanitizeName(String(config?.seed ?? "")) || `snap-${stamp}`;
+            // a save mints a fresh pretentious name; a taken name rerolls,
+            // and only pathological collisions fall back to number suffixes
+            let base = sanitizeName(randomName());
+            for (let i = 0; i < 8 && fs.existsSync(path.join(SNAPSHOTS_DIR, `${base}.json`)); i++) {
+              base = sanitizeName(randomName());
+            }
             let saveName = base;
             let file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
             for (let i = 2; fs.existsSync(file); i++) {
