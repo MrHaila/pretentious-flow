@@ -1,0 +1,122 @@
+<script setup lang="ts">
+import { state, setSlice } from "../../state/store";
+import type { StageSlice } from "../../pipeline/schemas";
+import { formatValue, randomizeSlice, type StageControls } from "./controls";
+
+const props = defineProps<{ stage: StageControls }>();
+
+function sliceValues(): Record<string, unknown> {
+  return state.config[props.stage.slice as StageSlice] as unknown as Record<string, unknown>;
+}
+
+function update(key: string, value: number | string): void {
+  setSlice(props.stage.slice, { ...sliceValues(), [key]: value });
+}
+
+function randomize(): void {
+  setSlice(props.stage.slice, randomizeSlice(props.stage.slice, sliceValues()));
+}
+</script>
+
+<template>
+  <aside class="controls" data-testid="stage-controls">
+    <div class="controls-head">
+      <h2>{{ stage.title }}</h2>
+      <button data-testid="randomize" @click="randomize">⟳ randomize</button>
+    </div>
+    <div v-for="control in stage.controls" :key="control.key" class="row">
+      <label :for="`${stage.slice}-${control.key}`">{{ control.label }}</label>
+      <template v-if="control.type === 'range'">
+        <input
+          :id="`${stage.slice}-${control.key}`"
+          type="range"
+          :min="control.min"
+          :max="control.max"
+          :step="control.step"
+          :value="sliceValues()[control.key] as number"
+          @input="update(control.key, parseFloat(($event.target as HTMLInputElement).value))"
+        />
+        <output>{{ formatValue(control, sliceValues()[control.key] as number) }}</output>
+      </template>
+      <select
+        v-else-if="control.type === 'select'"
+        :id="`${stage.slice}-${control.key}`"
+        :value="sliceValues()[control.key]"
+        @change="update(control.key, ($event.target as HTMLSelectElement).value)"
+      >
+        <option v-for="opt in control.options" :key="opt" :value="opt">{{ opt }}</option>
+      </select>
+      <input
+        v-else
+        :id="`${stage.slice}-${control.key}`"
+        type="color"
+        :value="sliceValues()[control.key]"
+        @input="update(control.key, ($event.target as HTMLInputElement).value)"
+      />
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.controls {
+  width: 300px;
+  flex-shrink: 0;
+  padding: 12px;
+  border: 1px solid #26262e;
+  border-radius: 6px;
+  background: #17171c;
+  align-self: flex-start;
+}
+
+.controls-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+h2 {
+  font-size: 13px;
+  margin: 0;
+  color: #8bf;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 0;
+}
+
+.row label {
+  flex: 1;
+  color: #aaa;
+}
+
+.row output {
+  width: 52px;
+  text-align: right;
+  color: #8bf;
+}
+
+.row input[type="range"] {
+  width: 110px;
+}
+
+.row select,
+.row input[type="color"] {
+  font: inherit;
+  background: #22222a;
+  color: #ddd;
+  border: 1px solid #3a3a44;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+
+.row input[type="color"] {
+  width: 60px;
+  height: 24px;
+  padding: 1px;
+}
+</style>

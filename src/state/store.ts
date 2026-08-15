@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 import { randomSeed } from "../lib/rng";
-import type { Config } from "../pipeline/schemas";
+import type { Config, StageSlice } from "../pipeline/schemas";
 import * as flowField from "../config/flow-field";
 import * as seedPoints from "../config/seed-points";
 import * as pathTracing from "../config/path-tracing";
@@ -60,6 +60,16 @@ export function reroll(category: SubSeedCategory): void {
 export function loadConfig(config: Config, snapshotName: string | null): void {
   state.config = config;
   state.snapshotName = snapshotName;
+}
+
+/** Replace one Stage's config slice (editor controls, HMR pushes). */
+export function setSlice(slice: StageSlice, value: unknown): void {
+  state.config = { ...state.config, [slice]: value };
+}
+
+/** Change the image Seed label. Sub-seeds (real randomness) are untouched. */
+export function setSeed(seed: string): void {
+  state.config = { ...state.config, seed };
 }
 
 // Vite HMR on config modules pushes new slice values into the live config.

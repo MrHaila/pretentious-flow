@@ -31,3 +31,21 @@ export async function saveSnapshot(config: Config): Promise<string> {
   const body = (await res.json()) as { name: string };
   return body.name;
 }
+
+/**
+ * Rename a Snapshot. The name is the seed: the server rewrites config.seed,
+ * leaving sub-seeds (and therefore the image) untouched.
+ */
+export async function renameSnapshot(name: string, newName: string): Promise<string> {
+  const res = await fetch(`/api/snapshots/${encodeURIComponent(name)}`, {
+    method: "PUT",
+    headers: jsonHeaders,
+    body: JSON.stringify({ name: newName }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? `rename snapshot failed: ${res.status}`);
+  }
+  const body = (await res.json()) as { name: string };
+  return body.name;
+}

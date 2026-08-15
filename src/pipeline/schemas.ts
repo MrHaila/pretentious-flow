@@ -67,6 +67,9 @@ export interface Dims {
   height: number;
 }
 
+/** Config slices owned by an editor Stage row (seed/sub-seeds excluded). */
+export type StageSlice = Exclude<keyof Config, "seed" | "subSeeds">;
+
 export const EXPORT_DIMS: Dims = { width: 5120, height: 2880 };
 export const PREVIEW_DIMS: Dims = { width: 2560, height: 1440 };
 export const THUMB_DIMS: Dims = { width: 640, height: 360 };

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import DevOverview from "../components/DevOverview.vue";
+import EditorView from "../components/editor/EditorView.vue";
 import { PipelineCache, runPipeline, type Intermediates } from "../pipeline/run";
 import { EXPORT_DIMS, PREVIEW_DIMS } from "../pipeline/schemas";
 import { getSnapshot, saveSnapshot } from "../snapshots/api";
-import { loadConfig, reroll, state } from "../state/store";
+import { loadConfig, reroll, setSeed, state } from "../state/store";
 
 const props = defineProps<{ name?: string }>();
 
@@ -15,7 +15,7 @@ const exporting = ref(false);
 const saving = ref(false);
 const savedAs = ref<string | null>(null);
 const error = ref<string | null>(null);
-const showDev = ref(false);
+const showEditor = ref(false);
 const intermediates = ref<Intermediates | null>(null);
 
 let cache = new PipelineCache();
@@ -77,6 +77,11 @@ async function save(): Promise<void> {
   error.value = null;
   try {
     const name = await saveSnapshot(JSON.parse(JSON.stringify(state.config)));
+    // the snapshot's name is its seed — track any sanitizing the server did
+    setSeed(name);
+    state.snapshotName = name;
+    // setSeed retriggers the config watcher (which clears savedAs) — set after
+    await nextTick();
     savedAs.value = name;
   } catch (e) {
     error.value = String(e);
@@ -101,8 +106,8 @@ async function save(): Promise<void> {
       <button data-testid="save" :disabled="saving" @click="save">
         {{ saving ? "saving…" : "Save snapshot" }}
       </button>
-      <button data-testid="dev" @click="showDev = !showDev">
-        {{ showDev ? "hide dev" : "dev" }}
+      <button data-testid="editor-toggle" @click="showEditor = !showEditor">
+        {{ showEditor ? "hide editor" : "editor" }}
       </button>
       <button data-testid="export" :disabled="exporting" @click="exportPng">
         {{ exporting ? "exporting…" : "Export 5120×2880 PNG" }}
@@ -117,10 +122,10 @@ async function save(): Promise<void> {
         :height="PREVIEW_DIMS.height"
       />
     </div>
-    <DevOverview
-      v-if="showDev && intermediates"
+    <EditorView
+      v-if="showEditor && intermediates"
       :intermediates="intermediates"
-      @close="showDev = false"
+      @close="showEditor = false"
     />
   </main>
 </template>

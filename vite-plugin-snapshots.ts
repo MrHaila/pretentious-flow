@@ -7,7 +7,6 @@ const SNAPSHOTS_DIR = path.resolve(import.meta.dirname, "snapshots");
 const DEFAULT_SNAPSHOT_NAME = "first-light";
 
 interface SnapshotPayload {
-  name?: string;
   config: unknown;
 }
 
@@ -51,9 +50,21 @@ function writeDefaultSnapshot(): void {
 }
 
 /**
+ * A Snapshot's name is its seed. Sanitize to a filename-safe form.
+ */
+function sanitizeName(raw: string): string {
+  return raw
+    .replace(/[^a-zA-Z0-9-_]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
+/**
  * Dev-server middleware exposing Snapshots as JSON files under `snapshots/`.
  * GET /api/snapshots → names; GET /api/snapshots/:name → snapshot;
- * POST /api/snapshots → save. Seeds a default snapshot on first run.
+ * POST /api/snapshots → save (named by config.seed);
+ * PUT /api/snapshots/:name {name} → rename (name is the seed).
+ * Seeds a default snapshot on first run.
  */
 export function snapshotsPlugin(): Plugin {
   return {
@@ -80,16 +91,50 @@ export function snapshotsPlugin(): Plugin {
           }
           if (req.method === "POST") {
             const payload = JSON.parse(await readBody(req)) as SnapshotPayload;
+            const config = payload.config as { seed?: string } | undefined;
             const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-            const saveName = payload.name ?? `snap-${stamp}`;
-            const file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
+            const base = sanitizeName(String(config?.seed ?? "")) || `snap-${stamp}`;
+            let saveName = base;
+            let file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
+            for (let i = 2; fs.existsSync(file); i++) {
+              saveName = `${base}-${i}`;
+              file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
+            }
+            // name == seed: keep the stored seed in sync with any sanitizing
             const snapshot = {
               name: saveName,
               createdAt: new Date().toISOString(),
-              config: payload.config,
+              config: { ...config, seed: saveName },
             };
             fs.writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
             send(res, 200, { name: saveName });
+            return;
+          }
+          if (req.method === "PUT" && name) {
+            const body = JSON.parse(await readBody(req)) as { name?: string };
+            const newName = sanitizeName(String(body.name ?? ""));
+            if (!newName) {
+              send(res, 400, { error: "invalid name" });
+              return;
+            }
+            const oldFile = path.join(SNAPSHOTS_DIR, `${name}.json`);
+            if (!fs.existsSync(oldFile)) {
+              send(res, 404, { error: "not found" });
+              return;
+            }
+            if (newName !== name) {
+              const newFile = path.join(SNAPSHOTS_DIR, `${newName}.json`);
+              if (fs.existsSync(newFile)) {
+                send(res, 409, { error: "name already taken" });
+                return;
+              }
+              const snapshot = JSON.parse(fs.readFileSync(oldFile, "utf8"));
+              snapshot.name = newName;
+              snapshot.config.seed = newName;
+              fs.writeFileSync(newFile, `${JSON.stringify(snapshot, null, 2)}\n`);
+              fs.unlinkSync(oldFile);
+            }
+            send(res, 200, { name: newName });
             return;
           }
           next();
