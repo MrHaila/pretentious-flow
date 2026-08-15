@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Answers ticket 06: what post does the image need?
+     Compositor (bg color + foreground), bloom, tone curve — on real line art.
+     Perf: timed at preview 2560x1440 and export 5120x2880. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Post prototype — pretentious-flow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101014; color: #ddd; font: 13px ui-monospace, Menlo, monospace; display: flex; height: 100vh; overflow: hidden; }
+  #panel { width: 280px; padding: 14px; overflow-y: auto; background: #17171c; border-right: 1px solid #2a2a32; flex-shrink: 0; }
+  #panel h1 { font-size: 13px; margin: 0 0 10px; color: #8bf; font-weight: 600; }
+  .group { border-top: 1px solid #26262e; padding: 10px 0; }
+  .group > .label { color: #888; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 58px; text-align: right; color: #8bf; }
+  input[type=range] { width: 130px; }
+  input[type=checkbox] { accent-color: #4a7a9e; }
+  select, button { font: inherit; background: #22222a; color: #ddd; border: 1px solid #3a3a44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover { background: #2c2c36; }
+  button.block { width: 100%; margin: 3px 0; padding: 6px; text-align: left; }
+  button.block.on { background: #2b4a63; border-color: #4a7a9e; color: #cfe8ff; }
+  #stage-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  canvas { background: #050507; box-shadow: 0 0 40px rgba(0,0,0,.6); max-width: calc(100vw - 300px); max-height: calc(100vh - 20px); }
+  #hint { position: absolute; left: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+  #stats { position: absolute; right: 10px; bottom: 8px; color: #888; font-size: 11px; pointer-events: none; }
+  #busy { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10,10,14,.8); color: #8bf; font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Post prototype</h1>
+
+  <div class="group">
+    <div class="label">Compositor</div>
+    <div class="row"><label>background</label><input type="color" id="bg" value="#0a0a10" style="width:60px;height:24px;border:1px solid #3a3a44;background:#22222a;border-radius:4px"></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Bloom</div>
+    <div class="row"><label>enabled</label><input type="checkbox" id="bloom-on" checked></div>
+    <div class="row"><label>intensity</label><input type="range" id="bloom-int" min="0" max="1" step="0.02" value="0.5"><output id="o-bloom-int"></output></div>
+    <div class="row"><label>radius <small>(blur px @full res)</small></label><input type="range" id="bloom-rad" min="2" max="20" step="1" value="8"><output id="o-bloom-rad"></output></div>
+    <div class="row"><label>threshold</label><input type="range" id="bloom-thr" min="0" max="1" step="0.02" value="0.58"><output id="o-bloom-thr"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Tone curve</div>
+    <div class="row"><label>enabled</label><input type="checkbox" id="tone-on" checked></div>
+    <div class="row"><label>contrast</label><input type="range" id="contrast" min="0.5" max="2.5" step="0.05" value="1.25"><output id="o-contrast"></output></div>
+    <div class="row"><label>pivot <small>(brightness)</small></label><input type="range" id="pivot" min="0.2" max="0.8" step="0.01" value="0.5"><output id="o-pivot"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Perf <small>(ticket question)</small></div>
+    <button class="block" id="bench-preview">time preview 2560×1440</button>
+    <button class="block" id="bench-export">time export 5120×2880</button>
+  </div>
+
+  <div class="group">
+    <div class="label">Line context <small>(settled 02–05)</small></div>
+    <div class="row"><label>line count</label><input type="range" id="count" min="50" max="800" step="25" value="200"><output id="o-count"></output></div>
+    <div class="row"><label>opacity</label><input type="range" id="opacity" min="0.02" max="1" step="0.02" value="0.7"><output id="o-opacity"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Determinism</div>
+    <div class="row"><label>seed</label><input type="text" id="seed" value="pretentious" style="width:110px;background:#22222a;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:3px 6px"></div>
+    <button style="width:100%;margin-top:6px;padding:6px" id="reroll">reroll seed</button>
+  </div>
+</div>
+<div id="stage-wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">Post chain: composite (bg) → bloom → tone. knobs affect pixels only, not geometry</div>
+  <div id="stats"></div>
+  <div id="busy">rendering…</div>
+</div>
+
+<script>
+'use strict';
+function hashSeed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeValueNoise(rand){
+  const N=256,g=new Float32Array(N*N);for(let i=0;i<g.length;i++)g[i]=rand()*2-1;
+  const fade=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+t*(b-a);
+  const at=(ix,iy)=>g[((iy%N+N)%N)*N+((ix%N+N)%N)];
+  return (x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);x-=ix;y-=iy;
+    const u=fade(x),v=fade(y);
+    return lerp(lerp(at(ix,iy),at(ix+1,iy),u),lerp(at(ix,iy+1),at(ix+1,iy+1),u),v)};
+}
+
+const S={bg:'#0a0a10',bloomOn:true,bloomInt:0.5,bloomRad:8,bloomThr:0.58,
+         toneOn:true,contrast:1.25,pivot:0.5,
+         count:200,opacity:0.7,wmax:12,seed:'pretentious'};
+
+// ---- settled pipeline (02–05), producing the foreground raster on a transparent canvas
+function buildField(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':field'));
+  const base=makeValueNoise(rand);
+  return (x,y)=>{let a=0,amp=1,f=3,tot=0;
+    for(let o=0;o<2;o++){a+=base(x*f,y*f)*amp;tot+=amp;amp*=0.65;f*=2}
+    return a/tot*Math.PI};
+}
+function buildColorMap(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':color'));
+  const n=makeValueNoise(rand);
+  return (x,y)=>(210+((n(x*2,y*2)+1)/2)*120)%360;
+}
+function maskFactor(x,y){
+  const ax=1.15;let dx=(x-0.5)*ax,dy=y-0.5;
+  const d=Math.sqrt(dx*dx+dy*dy)/0.45;
+  const t=(d-0.5)/0.5,u=Math.min(Math.max(t,0),1);
+  return 1-u*u*(3-2*u);
+}
+function buildLines(cfg,field){
+  const rand=mulberry32(hashSeed(cfg.seed+':seeds'));
+  const maskRand=mulberry32(hashSeed(cfg.seed+':mask'));
+  const step=0.0015,maxsteps=200,lines=[];
+  for(let i=0;i<cfg.count;i++){
+    const s={x:rand(),y:rand()};
+    const halfA=[{x:s.x,y:s.y}],halfB=[];
+    for(const dir of [1,-1]){
+      let x=s.x,y=s.y;const pts=dir===1?halfA:halfB;
+      for(let k=0;k<maxsteps;k++){
+        const a=field(x,y);
+        x+=Math.cos(a)*step*dir;y+=Math.sin(a)*step*dir;
+        if(x<0||x>1||y<0||y>1)break;
+        pts.push({x,y});
+      }
+    }
+    halfB.reverse();
+    const pts=halfB.concat(halfA);
+    const n=pts.length;if(n<3)continue;
+    const seedIdx=halfB.length;
+    if(maskFactor(pts[seedIdx].x,pts[seedIdx].y)<0.97)continue; // origin cull
+    const thr=maskRand()*0.35; // end variance
+    let lo=seedIdx,hi=seedIdx;
+    while(lo>0&&maskFactor(pts[lo-1].x,pts[lo-1].y)>=thr)lo--;
+    while(hi<n-1&&maskFactor(pts[hi+1].x,pts[hi+1].y)>=thr)hi++;
+    const cut=pts.slice(lo,hi+1);
+    const nW=cut.length,newSeed=seedIdx-lo;
+    if(nW<3)continue;
+    const widths=cut.map((_,j)=>{
+      const t=Math.abs(j-newSeed)/Math.max(newSeed,nW-1-newSeed);
+      return cfg.wmax*(1-t);
+    });
+    lines.push({pts:cut,widths,start:cut[0]});
+  }
+  return lines;
+}
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const PW=2560,PH=1440;cv.width=PW;cv.height=PH;
+const fit=()=>{const s=Math.min((innerWidth-300)/PW,(innerHeight-20)/PH);
+  cv.style.width=(PW*s)+'px';cv.style.height=(PH*s)+'px'};
+addEventListener('resize',fit);fit();
+
+// foreground raster on offscreen canvas (transparent), post applies on composite
+const fg=document.createElement('canvas');
+function renderFg(w,h,scaleX){
+  fg.width=w;fg.height=h;
+  const c=fg.getContext('2d');
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
+  const field=buildField(S),cmap=buildColorMap(S),lines=buildLines(S,field);
+  c.globalCompositeOperation='lighter';c.lineCap='round';c.globalAlpha=S.opacity;
+  for(const L of lines){
+    c.strokeStyle=`hsl(${cmap(L.start.x,L.start.y)} 70% 60%)`;
+    for(let i=0;i<L.pts.length-1;i++){
+      const wd=(L.widths[i]+L.widths[i+1])/2*scaleX;
+      if(wd<=0.05)continue;
+      c.lineWidth=wd;
+      c.beginPath();c.moveTo(L.pts[i].x*w,L.pts[i].y*h);c.lineTo(L.pts[i+1].x*w,L.pts[i+1].y*h);c.stroke();
+    }
+  }
+  c.globalCompositeOperation='source-over';c.globalAlpha=1;
+  return lines.length;
+}
+
+// Post Stage: composite → bloom (blur of thresholded fg, additive) → tone curve
+
+// separable box blur one direction (horizontal if horiz) via sliding-window sum on alpha-weighted rgb
+function blurDir(srcC,dstC,w,h,r,horiz){
+  const s=srcC.getContext('2d').getImageData(0,0,w,h).data;
+  const out=dstC.getContext('2d').createImageData(w,h),o=out.data;
+  const len=horiz?w:h,lines2=horiz?h:w;
+  for(let L=0;L<lines2;L++){
+    let rs=0,gs=0,bs=0,as=0;
+    const idx=(a,b)=>horiz?(b*w+a)*4:((a*w)+b)*4;
+    for(let i=-r;i<=r;i++){
+      const a=Math.min(len-1,Math.max(0,i));
+      const j=horiz?idx(a,L):idx(L,a);
+      rs+=s[j];gs+=s[j+1];bs+=s[j+2];as+=s[j+3];
+    }
+    const n=2*r+1;
+    for(let i=0;i<len;i++){
+      const j=horiz?idx(i,L):idx(L,i);
+      o[j]=rs/n;o[j+1]=gs/n;o[j+2]=bs/n;o[j+3]=as/n;
+      const add=Math.min(len-1,Math.max(0,i+r+1)),sub=Math.min(len-1,Math.max(0,i-r));
+      const ja=horiz?idx(add,L):idx(L,add),js=horiz?idx(sub,L):idx(L,sub);
+      rs+=s[ja]-s[js];gs+=s[ja+1]-s[js+1];bs+=s[ja+2]-s[js+2];as+=s[ja+3]-s[js+3];
+    }
+  }
+  dstC.getContext('2d').putImageData(out,0,0);
+}
+
+function applyPost(w,h,scaleX){
+  const t0=performance.now();
+  const nLines=renderFg(w,h,scaleX);
+  // composite: bg + fg
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle=S.bg;ctx.fillRect(0,0,w,h);
+  ctx.drawImage(fg,0,0);
+  // bloom: original algo (downscale + threshold + canvas-filter blur), at half res
+  if(S.bloomOn&&S.bloomInt>0.01){
+    const bw=Math.max(1,Math.round(w/2)),bh=Math.max(1,Math.round(h/2));
+    const b1=document.createElement('canvas');b1.width=bw;b1.height=bh;
+    const b1c=b1.getContext('2d');
+    b1c.drawImage(fg,0,0,bw,bh);
+    // threshold + blur via canvas filter
+    const img=b1c.getImageData(0,0,bw,bh),d=img.data;
+    for(let i=0;i<d.length;i+=4){
+      const l=(d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)/255;
+      const k=l>S.bloomThr?1:0;
+      d[i]*=k;d[i+1]*=k;d[i+2]*=k;d[i+3]=k?Math.round(l*255):0;
+    }
+    b1c.putImageData(img,0,0);
+    const b2=document.createElement('canvas');b2.width=bw;b2.height=bh;
+    const b2c=b2.getContext('2d');
+    b2c.filter=`blur(${S.bloomRad/2}px)`;
+    b2c.drawImage(b1,0,0);
+    ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha=S.bloomInt;
+    ctx.drawImage(b2,0,0,w,h);
+    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  }
+  // tone curve: contrast around pivot, per-pixel
+  if(S.toneOn){
+    const img=ctx.getImageData(0,0,w,h),d=img.data;
+    const c=S.contrast,p=S.pivot;
+    for(let i=0;i<d.length;i+=4){
+      for(const ch of [0,1,2]){
+        let v=d[i+ch]/255;
+        v=Math.max(0,Math.min(1,p+(v-p)*c));
+        d[i+ch]=Math.round(v*255);
+      }
+    }
+    ctx.putImageData(img,0,0);
+  }
+  return {nLines,ms:Math.round(performance.now()-t0)};
+}
+
+function renderPreview(){
+  const {nLines,ms}=applyPost(PW,PH,0.5);
+  document.getElementById('stats').textContent=`${nLines} lines · full chain ${ms} ms (preview)`;
+}
+
+// ---- perf benches
+async function bench(mode){
+  const busy=document.getElementById('busy');busy.style.display='flex';
+  await new Promise(r=>setTimeout(r,30));
+  let res;
+  if(mode==='preview'){
+    res=applyPost(PW,PH,0.5);
+  }else{
+    // export resolution offscreen
+    const EW=5120,EH=2880;
+    cv.width=EW;cv.height=EH;
+    res=applyPost(EW,EH,1);
+    cv.width=PW;cv.height=PH;fit();
+  }
+  document.getElementById('stats').textContent=
+    `${mode}: ${res.nLines} lines · ${res.ms} ms full chain`;
+  busy.style.display='none';
+  renderPreview();
+}
+
+const $=id=>document.getElementById(id);
+function bind(id,key,fmt){const el=$(id),out=$('o-'+id);
+  const show=()=>{out.textContent=fmt(S[key])};el.value=S[key];show();
+  el.addEventListener('input',()=>{S[key]=parseFloat(el.value);show();renderPreview()});}
+const f0=v=>String(Math.round(v)),f2=v=>(+v).toFixed(2);
+bind('bloom-int','bloomInt',f2);bind('bloom-rad','bloomRad',f0);bind('bloom-thr','bloomThr',f2);
+bind('contrast','contrast',f2);bind('pivot','pivot',f2);
+bind('count','count',f0);bind('opacity','opacity',f2);
+$('bg').addEventListener('input',e=>{S.bg=e.target.value;renderPreview()});
+$('bloom-on').addEventListener('change',e=>{S.bloomOn=e.target.checked;renderPreview()});
+$('tone-on').addEventListener('change',e=>{S.toneOn=e.target.checked;renderPreview()});
+$('seed').addEventListener('change',e=>{S.seed=e.target.value;renderPreview()});
+$('reroll').addEventListener('click',()=>{S.seed=Math.random().toString(36).slice(2,10);$('seed').value=S.seed;renderPreview()});
+$('bench-preview').addEventListener('click',()=>bench('preview'));
+$('bench-export').addEventListener('click',()=>bench('export'));
+renderPreview();
+</script>
+</body>
+</html>

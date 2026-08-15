@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Answers ticket 04: "Where does color enter?"
+     Compares coloring placements on identical traced lines:
+     A) inline per-vertex (color sampled at each vertex — follows where the line ends up)
+     B) per-line post-pass sampled at START position
+     C) per-line post-pass sampled at MID (seed) position
+     D) per-line post-pass sampled at END position
+     2D color map = seeded value-noise hue field over the canvas. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coloring prototype — pretentious-flow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101014; color: #ddd; font: 13px ui-monospace, Menlo, monospace; display: flex; height: 100vh; overflow: hidden; }
+  #panel { width: 280px; padding: 14px; overflow-y: auto; background: #17171c; border-right: 1px solid #2a2a32; flex-shrink: 0; }
+  #panel h1 { font-size: 13px; margin: 0 0 10px; color: #8bf; font-weight: 600; }
+  .group { border-top: 1px solid #26262e; padding: 10px 0; }
+  .group > .label { color: #888; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 58px; text-align: right; color: #8bf; }
+  input[type=range] { width: 130px; }
+  select, button { font: inherit; background: #22222a; color: #ddd; border: 1px solid #3a3a44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover { background: #2c2c36; }
+  .modes button { display: block; width: 100%; margin: 4px 0; padding: 6px; text-align: left; }
+  .modes button.on { background: #2b4a63; border-color: #4a7a9e; color: #cfe8ff; }
+  #stage-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  canvas { background: #050507; box-shadow: 0 0 40px rgba(0,0,0,.6); max-width: calc(100vw - 300px); max-height: calc(100vh - 20px); }
+  #hint { position: absolute; left: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+  #stats { position: absolute; right: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Coloring prototype</h1>
+
+  <div class="group modes">
+    <div class="label">Placement <small>(the question)</small></div>
+    <button id="m-vertex" class="on">A — inline, per-vertex</button>
+    <button id="m-start">B — per-line @ start</button>
+    <button id="m-mid">C — per-line @ seed</button>
+    <button id="m-end">D — per-line @ end</button>
+  </div>
+
+  <div class="group">
+    <div class="label">Color map (2D over field)</div>
+    <div class="row"><label>hue base</label><input type="range" id="hue0" min="0" max="360" step="5" value="210"><output id="o-hue0"></output></div>
+    <div class="row"><label>hue range</label><input type="range" id="huerange" min="10" max="360" step="10" value="120"><output id="o-huerange"></output></div>
+    <div class="row"><label>map scale</label><input type="range" id="mapscale" min="0.5" max="6" step="0.1" value="2"><output id="o-mapscale"></output></div>
+    <div class="row"><label>saturation</label><input type="range" id="sat" min="10" max="100" step="5" value="70"><output id="o-sat"></output></div>
+    <div class="row"><label>lightness</label><input type="range" id="light" min="30" max="80" step="5" value="60"><output id="o-light"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Line context <small>(settled in 03)</small></div>
+    <div class="row"><label>line count</label><input type="range" id="count" min="50" max="800" step="25" value="400"><output id="o-count"></output></div>
+    <div class="row"><label>opacity</label><input type="range" id="opacity" min="0.02" max="1" step="0.02" value="0.35"><output id="o-opacity"></output></div>
+    <div class="row"><label>max width @5K</label><input type="range" id="wmax" min="8" max="20" step="0.5" value="12"><output id="o-wmax"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Determinism</div>
+    <div class="row"><label>seed</label><input type="text" id="seed" value="pretentious" style="width:110px;background:#22222a;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:3px 6px"></div>
+    <button style="width:100%;margin-top:6px;padding:6px" id="reroll">reroll seed</button>
+  </div>
+</div>
+<div id="stage-wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">same traced lines in every mode — only color placement changes. preview 0.5 → 2560×1440</div>
+  <div id="stats"></div>
+</div>
+
+<script>
+'use strict';
+function hashSeed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeValueNoise(rand){
+  const N=256,g=new Float32Array(N*N);for(let i=0;i<g.length;i++)g[i]=rand()*2-1;
+  const fade=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+t*(b-a);
+  const at=(ix,iy)=>g[((iy%N+N)%N)*N+((ix%N+N)%N)];
+  return (x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);x-=ix;y-=iy;
+    const u=fade(x),v=fade(y);
+    return lerp(lerp(at(ix,iy),at(ix+1,iy),u),lerp(at(ix,iy+1),at(ix+1,iy+1),u),v)};
+}
+
+const S={mode:'vertex',hue0:210,huerange:120,mapscale:2,sat:70,light:60,
+         count:400,opacity:0.35,wmax:12,seed:'pretentious'};
+
+// Flow Field (settled in 02)
+function buildField(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':field'));
+  const base=makeValueNoise(rand);
+  return (x,y)=>{let a=0,amp=1,f=3,tot=0;
+    for(let o=0;o<2;o++){a+=base(x*f,y*f)*amp;tot+=amp;amp*=0.65;f*=2}
+    return a/tot*1*Math.PI};
+}
+// Color map: separate noise → hue offset over position. Its own sub-seed (color category).
+function buildColorMap(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':color'));
+  const n=makeValueNoise(rand);
+  return (x,y)=>{const v=(n(x*cfg.mapscale,y*cfg.mapscale)+1)/2; // 0..1
+    return (cfg.hue0+v*cfg.huerange)%360};
+}
+// Seed Points + Path Tracing (settled in 03: uniform random, bi-dir same field line, taper widths)
+function buildLines(cfg,field){
+  const rand=mulberry32(hashSeed(cfg.seed+':seeds'));
+  const step=0.0015,maxsteps=200,lines=[];
+  for(let i=0;i<cfg.count;i++){
+    const s={x:rand(),y:rand()};
+    const halfA=[{x:s.x,y:s.y}],halfB=[];
+    for(const dir of [1,-1]){
+      let x=s.x,y=s.y;const pts=dir===1?halfA:halfB;
+      for(let k=0;k<maxsteps;k++){
+        const a=field(x,y);
+        x+=Math.cos(a)*step*dir;y+=Math.sin(a)*step*dir;
+        if(x<0||x>1||y<0||y>1)break;
+        pts.push({x,y});
+      }
+    }
+    halfB.reverse();
+    const pts=halfB.concat(halfA);
+    const n=pts.length;if(n<3)continue;
+    const seedIdx=halfB.length;
+    const widths=pts.map((_,j)=>{
+      const t=Math.abs(j-seedIdx)/Math.max(seedIdx,n-1-seedIdx);
+      return cfg.wmax*(1-t); // linear taper, end width 0
+    });
+    lines.push({pts,widths,seedIdx});
+  }
+  return lines;
+}
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const PW=2560,PH=1440;cv.width=PW;cv.height=PH;
+const fit=()=>{const s=Math.min((innerWidth-300)/PW,(innerHeight-20)/PH);
+  cv.style.width=(PW*s)+'px';cv.style.height=(PH*s)+'px'};
+addEventListener('resize',fit);fit();
+const scaleX=1/2;
+
+function render(){
+  const t0=performance.now();
+  const field=buildField(S),cmap=buildColorMap(S),lines=buildLines(S,field);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#050507';ctx.fillRect(0,0,PW,PH);
+  ctx.globalCompositeOperation='lighter';
+  ctx.lineCap='round';ctx.globalAlpha=S.opacity;
+  const hsl=h=>`hsl(${h} ${S.sat}% ${S.light}%)`;
+  for(const L of lines){
+    if(S.mode==='vertex'){ // A: inline per-vertex — color follows where the line ends up
+      for(let i=0;i<L.pts.length-1;i++){
+        const h0=cmap(L.pts[i].x,L.pts[i].y),h1=cmap(L.pts[i+1].x,L.pts[i+1].y);
+        // midpoint gradient per segment: exact per-vertex sampling even though strokes are segments
+        const g=ctx.createLinearGradient(L.pts[i].x*PW,L.pts[i].y*PW,L.pts[i+1].x*PW,L.pts[i+1].y*PW);
+        g.addColorStop(0,hsl(h0));g.addColorStop(1,hsl(h1));
+        ctx.strokeStyle=g;
+        ctx.lineWidth=(L.widths[i]+L.widths[i+1])/2*scaleX;
+        ctx.beginPath();ctx.moveTo(L.pts[i].x*PW,L.pts[i].y*PW);ctx.lineTo(L.pts[i+1].x*PW,L.pts[i+1].y*PH*0+L.pts[i+1].y*PH);ctx.stroke();
+      }
+    }else{ // B/C/D: per-line uniform color, sampled at one position
+      const p=S.mode==='start'?L.pts[0]:S.mode==='end'?L.pts[L.pts.length-1]:L.pts[L.seedIdx];
+      ctx.strokeStyle=hsl(cmap(p.x,p.y));
+      for(let i=0;i<L.pts.length-1;i++){
+        ctx.lineWidth=(L.widths[i]+L.widths[i+1])/2*scaleX;
+        ctx.beginPath();ctx.moveTo(L.pts[i].x*PW,L.pts[i].y*PH);ctx.lineTo(L.pts[i+1].x*PW,L.pts[i+1].y*PH);ctx.stroke();
+      }
+    }
+  }
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+  document.getElementById('stats').textContent=`${lines.length} lines · ${Math.round(performance.now()-t0)} ms`;
+}
+
+const $=id=>document.getElementById(id);
+function bind(id,key,fmt){const el=$(id),out=$('o-'+id);
+  const show=()=>{out.textContent=fmt(S[key])};el.value=S[key];show();
+  el.addEventListener('input',()=>{S[key]=parseFloat(el.value);show();render()});}
+const f0=v=>String(Math.round(v)),f2=v=>(+v).toFixed(2);
+bind('hue0','hue0',v=>Math.round(v)+'°');bind('huerange','huerange',v=>Math.round(v)+'°');
+bind('mapscale','mapscale',f2);bind('sat','sat',v=>Math.round(v)+'%');bind('light','light',v=>Math.round(v)+'%');
+bind('count','count',f0);bind('opacity','opacity',f2);bind('wmax','wmax',v=>(+v).toFixed(1));
+$('seed').addEventListener('change',e=>{S.seed=e.target.value;render()});
+$('reroll').addEventListener('click',()=>{S.seed=Math.random().toString(36).slice(2,10);$('seed').value=S.seed;render()});
+for(const [id,mode] of [['m-vertex','vertex'],['m-start','start'],['m-mid','mid'],['m-end','end']]){
+  $(id).addEventListener('click',()=>{
+    S.mode=mode;
+    for(const [oid] of [['m-vertex'],['m-start'],['m-mid'],['m-end']])$(oid).classList.remove('on');
+    $(id).classList.add('on');render();
+  });
+}
+render();
+</script>
+</body>
+</html>

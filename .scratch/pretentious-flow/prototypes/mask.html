@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Answers ticket 05: radial mask applied to line width.
+     Knobs: shape (circle/oval), center, size, falloff curve, masked-in vs masked-out.
+     Everything else settled: flow field (02), tracing + widths (03), coloring (04). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mask prototype — pretentious-flow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101014; color: #ddd; font: 13px ui-monospace, Menlo, monospace; display: flex; height: 100vh; overflow: hidden; }
+  #panel { width: 280px; padding: 14px; overflow-y: auto; background: #17171c; border-right: 1px solid #2a2a32; flex-shrink: 0; }
+  #panel h1 { font-size: 13px; margin: 0 0 10px; color: #8bf; font-weight: 600; }
+  .group { border-top: 1px solid #26262e; padding: 10px 0; }
+  .group > .label { color: #888; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 58px; text-align: right; color: #8bf; }
+  input[type=range] { width: 130px; }
+  select, button { font: inherit; background: #22222a; color: #ddd; border: 1px solid #3a3a44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover { background: #2c2c36; }
+  .toggles button { margin: 2px 2px 2px 0; }
+  .toggles button.on { background: #2b4a63; border-color: #4a7a9e; color: #cfe8ff; }
+  #stage-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  canvas { background: #050507; box-shadow: 0 0 40px rgba(0,0,0,.6); max-width: calc(100vw - 300px); max-height: calc(100vh - 20px); }
+  #hint { position: absolute; left: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+  #stats { position: absolute; right: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Mask prototype</h1>
+
+  <div class="group toggles">
+    <div class="label">Mask</div>
+    <button id="m-on" class="on">on (masked-in)</button>
+    <button id="m-off">off</button>
+  </div>
+
+  <div class="group">
+    <div class="label">Mask shape</div>
+    <div class="row"><label>shape</label><select id="shape"><option value="oval">oval</option><option value="circle">circle</option></select></div>
+    <div class="row"><label>size</label><input type="range" id="size" min="0.2" max="1.5" step="0.05" value="0.45"><output id="o-size"></output></div>
+    <div class="row"><label>aspect <small>(oval)</small></label><input type="range" id="aspect" min="0.5" max="2" step="0.05" value="1.15"><output id="o-aspect"></output></div>
+    <div class="row"><label>falloff curve</label><select id="falloff"><option value="smooth">smoothstep</option><option value="linear">linear</option><option value="gauss">gaussian-ish</option></select></div>
+    <div class="row"><label>softness <small>(feather)</small></label><input type="range" id="soft" min="0.05" max="1" step="0.05" value="0.5"><output id="o-soft"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Termination <small>(the new logic)</small></div>
+    <div class="row"><label>end variance</label><input type="range" id="variance" min="0" max="1" step="0.05" value="0.5"><output id="o-variance"></output></div>
+    <div class="row"><label>origin cull</label><input type="range" id="cull" min="0.5" max="1" step="0.01" value="0.95"><output id="o-cull"></output></div>
+  </div>
+
+  <div class="group toggles">
+    <div class="label">Overlay</div>
+    <button id="t-guide">show mask guide</button>
+  </div>
+
+  <div class="group">
+    <div class="label">Line context <small>(settled 02–04)</small></div>
+    <div class="row"><label>line count</label><input type="range" id="count" min="50" max="800" step="25" value="200"><output id="o-count"></output></div>
+    <div class="row"><label>opacity</label><input type="range" id="opacity" min="0.02" max="1" step="0.02" value="0.7"><output id="o-opacity"></output></div>
+    <div class="row"><label>max width @5K</label><input type="range" id="wmax" min="8" max="20" step="0.5" value="12"><output id="o-wmax"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Determinism</div>
+    <div class="row"><label>seed</label><input type="text" id="seed" value="pretentious" style="width:110px;background:#22222a;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:3px 6px"></div>
+    <button style="width:100%;margin-top:6px;padding:6px" id="reroll">reroll seed</button>
+  </div>
+</div>
+<div id="stage-wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">mask multiplies line widths only — lengths/colors untouched. preview 0.5 → 2560×1440</div>
+  <div id="stats"></div>
+</div>
+
+<script>
+'use strict';
+function hashSeed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeValueNoise(rand){
+  const N=256,g=new Float32Array(N*N);for(let i=0;i<g.length;i++)g[i]=rand()*2-1;
+  const fade=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+t*(b-a);
+  const at=(ix,iy)=>g[((iy%N+N)%N)*N+((ix%N+N)%N)];
+  return (x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);x-=ix;y-=iy;
+    const u=fade(x),v=fade(y);
+    return lerp(lerp(at(ix,iy),at(ix+1,iy),u),lerp(at(ix,iy+1),at(ix+1,iy+1),u),v)};
+}
+
+const S={on:true,shape:'oval',size:0.45,aspect:1.15,falloff:'smooth',soft:0.5,
+         variance:0.35,cull:0.97,
+         count:200,opacity:0.7,wmax:12,seed:'pretentious'};
+
+// settled stages (02/03/04)
+function buildField(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':field'));
+  const base=makeValueNoise(rand);
+  return (x,y)=>{let a=0,amp=1,f=3,tot=0;
+    for(let o=0;o<2;o++){a+=base(x*f,y*f)*amp;tot+=amp;amp*=0.65;f*=2}
+    return a/tot*Math.PI};
+}
+function buildColorMap(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':color'));
+  const n=makeValueNoise(rand);
+  return (x,y)=>(210+((n(x*2,y*2)+1)/2)*120)%360;
+}
+function buildLines(cfg,field){
+  const rand=mulberry32(hashSeed(cfg.seed+':seeds'));
+  const step=0.0015,maxsteps=200,lines=[];
+  for(let i=0;i<cfg.count;i++){
+    const s={x:rand(),y:rand()};
+    const halfA=[{x:s.x,y:s.y}],halfB=[];
+    for(const dir of [1,-1]){
+      let x=s.x,y=s.y;const pts=dir===1?halfA:halfB;
+      for(let k=0;k<maxsteps;k++){
+        const a=field(x,y);
+        x+=Math.cos(a)*step*dir;y+=Math.sin(a)*step*dir;
+        if(x<0||x>1||y<0||y>1)break;
+        pts.push({x,y});
+      }
+    }
+    halfB.reverse();
+    const pts=halfB.concat(halfA);
+    const n=pts.length;if(n<3)continue;
+    const seedIdx=halfB.length;
+    const widths=pts.map((_,j)=>{
+      const t=Math.abs(j-seedIdx)/Math.max(seedIdx,n-1-seedIdx);
+      return cfg.wmax*(1-t);
+    });
+    lines.push({pts,widths,seedIdx,start:pts[0]});
+  }
+  return lines;
+}
+
+// Mask Stage v2: termination pressure, not width multiplier.
+// f in [0,1] from position (1 center, 0 fully masked out). Line terminates at the
+// first vertex (walking outward from origin) where f < its per-line threshold.
+// Threshold = seeded rnd * variance → ends vary but all confidently terminate.
+// Origins with f < cull are culled entirely → lines cluster in the center.
+function maskFactor(cfg,x,y){
+  const ax=cfg.shape==='oval'?cfg.aspect:16/9; // circle on 16:9 canvas = equal pixel radii
+  let dx=(x-0.5)*ax,dy=y-0.5;
+  const d=Math.sqrt(dx*dx+dy*dy)/cfg.size;
+  const t=(d-(1-cfg.soft))/cfg.soft;
+  let f;
+  if(cfg.falloff==='linear')f=1-Math.min(Math.max(t,0),1);
+  else if(cfg.falloff==='gauss')f=Math.exp(-Math.pow(Math.max(t,0),2)*3);
+  else{const u=Math.min(Math.max(t,0),1);f=1-u*u*(3-2*u)}
+  return f;
+}
+function applyMask(cfg,lines){
+  if(!cfg.on)return lines;
+  const rand=mulberry32(hashSeed(cfg.seed+':mask'));
+  const out=[];
+  for(const L of lines){
+    const f0=maskFactor(cfg,L.pts[L.seedIdx].x,L.pts[L.seedIdx].y);
+    if(f0<cfg.cull)continue; // origin touches mask → invisible line
+    const thr=rand()*cfg.variance; // per-line termination threshold
+    let lo=L.seedIdx,hi=L.seedIdx;
+    while(lo>0&&maskFactor(cfg,L.pts[lo-1].x,L.pts[lo-1].y)>=thr)lo--;
+    while(hi<L.pts.length-1&&maskFactor(cfg,L.pts[hi+1].x,L.pts[hi+1].y)>=thr)hi++;
+    const cut=L.pts.slice(lo,hi+1);
+    const nW=cut.length,newSeed=L.seedIdx-lo;
+    if(nW<3)continue;
+    // widths: pure linear taper over the surviving segment (mask ends lines, doesn't thin them)
+    const widths=cut.map((_,j)=>{
+      const t=Math.abs(j-newSeed)/Math.max(newSeed,nW-1-newSeed);
+      return cfg.wmax*(1-t);
+    });
+    out.push({pts:cut,widths,seedIdx:newSeed,start:cut[0]});
+  }
+  return out;
+}
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const PW=2560,PH=1440;cv.width=PW;cv.height=PH;
+const fit=()=>{const s=Math.min((innerWidth-300)/PW,(innerHeight-20)/PH);
+  cv.style.width=(PW*s)+'px';cv.style.height=(PH*s)+'px'};
+addEventListener('resize',fit);fit();
+const scaleX=1/2;
+
+function render(){
+  const t0=performance.now();
+  const field=buildField(S),cmap=buildColorMap(S);
+  const lines=applyMask(S,buildLines(S,field));
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#050507';ctx.fillRect(0,0,PW,PH);
+  ctx.globalCompositeOperation='lighter';
+  ctx.lineCap='round';ctx.globalAlpha=S.opacity;
+  for(const L of lines){
+    ctx.strokeStyle=`hsl(${cmap(L.start.x,L.start.y)} 70% 60%)`;
+    for(let i=0;i<L.pts.length-1;i++){
+      const w=(L.widths[i]+L.widths[i+1])/2*scaleX;
+      if(w<=0.05)continue;
+      ctx.lineWidth=w;
+      ctx.beginPath();ctx.moveTo(L.pts[i].x*PW,L.pts[i].y*PH);ctx.lineTo(L.pts[i+1].x*PW,L.pts[i+1].y*PH);ctx.stroke();
+    }
+  }
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+  if(S.guide)drawGuide();
+  document.getElementById('stats').textContent=`${lines.length} lines · ${Math.round(performance.now()-t0)} ms`;
+}
+function drawGuide(){
+  // origin-cull boundary: where clustering ends. Plus inner band = min termination threshold.
+  const step=8;
+  for(let px=0;px<PW;px+=step)for(let py=0;py<PH;py+=step){
+    const f=maskFactor(S,px/PW,py/PH);
+    if(Math.abs(f-S.cull)<0.02){ctx.fillStyle='rgba(120,200,255,0.30)';ctx.fillRect(px,py,step,step)}
+    else if(S.variance>0&&Math.abs(f-S.variance)<0.02){ctx.fillStyle='rgba(255,180,120,0.25)';ctx.fillRect(px,py,step,step)}
+  }
+}
+
+const $=id=>document.getElementById(id);
+function bind(id,key,fmt){const el=$(id),out=$('o-'+id);
+  const show=()=>{out.textContent=fmt(S[key])};el.value=S[key];show();
+  el.addEventListener('input',()=>{S[key]=parseFloat(el.value);show();render()});}
+function bindSel(id,key){$(id).value=S[key];$(id).addEventListener('change',e=>{S[key]=e.target.value;render()})}
+const f0=v=>String(Math.round(v)),f2=v=>(+v).toFixed(2);
+bind('size','size',f2);bind('aspect','aspect',f2);
+bind('soft','soft',f2);bind('variance','variance',f2);bind('cull','cull',f2);
+bind('count','count',f0);bind('opacity','opacity',f2);bind('wmax','wmax',v=>(+v).toFixed(1));
+bindSel('shape','shape');bindSel('falloff','falloff');
+$('seed').addEventListener('change',e=>{S.seed=e.target.value;render()});
+$('reroll').addEventListener('click',()=>{S.seed=Math.random().toString(36).slice(2,10);$('seed').value=S.seed;render()});
+$('m-on').addEventListener('click',()=>{S.on=true;$('m-on').classList.add('on');$('m-off').classList.remove('on');render()});
+$('m-off').addEventListener('click',()=>{S.on=false;$('m-off').classList.add('on');$('m-on').classList.remove('on');render()});
+$('t-guide').addEventListener('click',()=>{S.guide=!S.guide;$('t-guide').classList.toggle('on',S.guide);render()});
+render();
+</script>
+</body>
+</html>

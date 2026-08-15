@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Answers ticket 03: "How should Lines be traced and rendered?"
+     Bi-directional path tracing from seed points through the settled Flow Field
+     (value noise, 2 octaves — per ticket 02), per-vertex widths, additive blending.
+     Static render at preview resolution. Knobs: line count, step length, termination,
+     width dynamics (mid-thick / end-thin profiles), blend opacity. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Path rendering prototype — pretentious-flow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101014; color: #ddd; font: 13px ui-monospace, Menlo, monospace; display: flex; height: 100vh; overflow: hidden; }
+  #panel { width: 280px; padding: 14px; overflow-y: auto; background: #17171c; border-right: 1px solid #2a2a32; flex-shrink: 0; }
+  #panel h1 { font-size: 13px; margin: 0 0 10px; color: #8bf; font-weight: 600; }
+  .group { border-top: 1px solid #26262e; padding: 10px 0; }
+  .group > .label { color: #888; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 58px; text-align: right; color: #8bf; }
+  input[type=range] { width: 130px; }
+  select, button { font: inherit; background: #22222a; color: #ddd; border: 1px solid #3a3a44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover { background: #2c2c36; }
+  button.reroll { width: 100%; margin-top: 6px; padding: 6px; }
+  #stage-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  canvas { background: #050507; box-shadow: 0 0 40px rgba(0,0,0,.6); max-width: calc(100vw - 300px); max-height: calc(100vh - 20px); }
+  #hint { position: absolute; left: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+  #stats { position: absolute; right: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Path rendering prototype</h1>
+
+  <div class="group">
+    <div class="label">Path Tracing</div>
+    <div class="row"><label>line count</label><input type="range" id="count" min="50" max="800" step="25" value="400"><output id="o-count"></output></div>
+    <div class="row"><label>step length <small>(fixed 0.0015)</small></label><input type="range" id="step" min="0.0005" max="0.006" step="0.0001" value="0.0015"><output id="o-step"></output></div>
+    <div class="row"><label>max steps <small>(fixed 200)</small></label><input type="range" id="maxsteps" min="20" max="600" step="10" value="200"><output id="o-maxsteps"></output></div>
+    <div class="row"><label>termination</label><select id="term"><option value="bounds">out of bounds</option><option value="bounds+steps">bounds + max steps</option></select></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Width dynamics</div>
+    <div class="row"><label>max width <small>(px @5K)</small></label><input type="range" id="wmax" min="8" max="20" step="0.5" value="12"><output id="o-wmax"></output></div>
+    <div class="row"><label>profile</label><select id="profile"><option value="sine">sine (smooth mid-thick)</option><option value="taper">linear taper</option><option value="constant">constant</option></select></div>
+    <div class="row"><label>end width %</label><input type="range" id="wmin" min="0" max="60" step="5" value="10"><output id="o-wmin"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Blending</div>
+    <div class="row"><label>mode</label><select id="blend"><option value="lighter">additive</option><option value="source-over">normal</option></select></div>
+    <div class="row"><label>opacity</label><input type="range" id="opacity" min="0.02" max="1" step="0.02" value="0.18"><output id="o-opacity"></output></div>
+    <div class="row"><label>color</label><select id="color"><option value="mono">mono (white)</option><option value="angle">by field angle</option><option value="pos">by position</option></select></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Field <small>(settled in 02 — context only)</small></div>
+    <div class="row"><label>scale</label><input type="range" id="scale" min="2" max="5" step="0.1" value="3"><output id="o-scale"></output></div>
+    <div class="row"><label>bend</label><input type="range" id="bend" min="0.4" max="2" step="0.05" value="1"><output id="o-bend"></output></div>
+    <div class="row"><label>persistence</label><input type="range" id="persistence" min="0.4" max="0.9" step="0.05" value="0.65"><output id="o-persistence"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Determinism</div>
+    <div class="row"><label>seed</label><input type="text" id="seed" value="pretentious" style="width:110px;background:#22222a;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:3px 6px"></div>
+    <button class="reroll" id="reroll">reroll seed</button>
+  </div>
+</div>
+<div id="stage-wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">preview 0.5 → canvas 2560×1440; widths shown as they'd be at 5K export</div>
+  <div id="stats"></div>
+</div>
+
+<script>
+'use strict';
+// ---- seeded RNG + noise (same contract as flow-field prototype)
+function hashSeed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeValueNoise(rand){
+  const N=256,g=new Float32Array(N*N);for(let i=0;i<g.length;i++)g[i]=rand()*2-1;
+  const fade=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+t*(b-a);
+  const at=(ix,iy)=>g[((iy%N+N)%N)*N+((ix%N+N)%N)];
+  return (x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);x-=ix;y-=iy;
+    const u=fade(x),v=fade(y);
+    return lerp(lerp(at(ix,iy),at(ix+1,iy),u),lerp(at(ix,iy+1),at(ix+1,iy+1),u),v)};
+}
+
+const S={count:400,step:0.0015,maxsteps:200,term:'bounds+steps',wmax:12,profile:'taper',wmin:0,
+         blend:'lighter',opacity:0.18,color:'mono',scale:3,bend:1,persistence:0.65,seed:'pretentious'};
+
+// Flow Field (settled: value noise, 2 octaves)
+function buildField(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':field'));
+  const base=makeValueNoise(rand);
+  return (x,y)=>{let a=0,amp=1,f=cfg.scale,tot=0;
+    for(let o=0;o<2;o++){a+=base(x*f,y*f)*amp;tot+=amp;amp*=cfg.persistence;f*=2}
+    return a/tot*cfg.bend*Math.PI};
+}
+
+// Seed Points (settled: uniform random)
+function buildSeeds(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':seeds'));
+  return Array.from({length:cfg.count},()=>({x:rand(),y:rand()}));
+}
+
+// Path Tracing: bi-directional from seed → joined polyline, seed vertex mid-sequence,
+// per-vertex widths. Width profile evaluated by normalized arc distance from seed.
+function traceLines(cfg,field,seeds){
+  const rand=mulberry32(hashSeed(cfg.seed+':trace'));
+  const lines=[];
+  for(const s of seeds){
+    const halfA=[{x:s.x,y:s.y}],halfB=[];
+    for(const dir of [1,-1]){
+      let x=s.x,y=s.y;const pts=dir===1?halfA:halfB;
+      for(let i=0;i<cfg.maxsteps;i++){
+        const a=field(x,y); // both directions follow the SAME field line through the seed
+        x+=Math.cos(a)*cfg.step*dir;y+=Math.sin(a)*cfg.step*dir; // dir only flips travel, not the vector
+        if(x<0||x>1||y<0||y>1)break;
+        pts.push({x,y});
+      }
+    }
+    halfB.reverse(); // walk outward from seed in -dir, so reversing puts seed adjacent
+    const pts=halfB.concat(halfA);
+    const n=pts.length;if(n<3)continue;
+    // per-vertex width: distance from seed vertex (index seedIdx) → profile
+    const seedIdx=halfB.length;
+    const widths=pts.map((_,i)=>{
+      const t=Math.abs(i-seedIdx)/Math.max(seedIdx,n-1-seedIdx); // 0 at seed, 1 at ends
+      const endW=cfg.wmin/100;
+      if(cfg.profile==='constant')return cfg.wmax;
+      if(cfg.profile==='taper')return cfg.wmax*(endW+(1-endW)*(1-t));
+      return cfg.wmax*(endW+(1-endW)*Math.cos(t*Math.PI/2)); // smooth mid-thick, thin ends
+    });
+    lines.push({pts,widths,seedIdx,index:lines.length});
+  }
+  return lines;
+}
+
+// Rasterize: segment strokes, per-segment lineWidth from vertex widths, additive blend
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const PW=2560,PH=1440; // 0.5 preview of 5120×2880
+cv.width=PW;cv.height=PH;
+// display-scale the canvas to the viewport (16:9); rendering resolution stays 0.5
+const fit=()=>{const availW=innerWidth-300,availH=innerHeight-20;
+  const s=Math.min(availW/PW,availH/PH);
+  cv.style.width=(PW*s)+'px';cv.style.height=(PH*s)+'px'};
+addEventListener('resize',fit);fit();
+const scaleX=1/2; // widths specified "as at 5K", canvas is half-res
+
+function render(){
+  const t0=performance.now();
+  const field=buildField(S);_field=field;
+  const seeds=buildSeeds(S),lines=traceLines(S,field,seeds);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#050507';ctx.fillRect(0,0,PW,PH);
+  ctx.globalCompositeOperation=S.blend==='lighter'?'lighter':'source-over';
+  ctx.lineCap='round';
+  const rand=mulberry32(hashSeed(S.seed+':color'));
+  const hue0=rand()*360;
+  for(const L of lines){
+    for(let i=0;i<L.pts.length-1;i++){
+      const w=(L.widths[i]+L.widths[i+1])/2*scaleX;
+      if(w<=0.05)continue;
+      ctx.lineWidth=w;
+      ctx.strokeStyle=strokeStyle(L.pts[i],L.widths[i]);
+      ctx.beginPath();
+      ctx.moveTo(L.pts[i].x*PW,L.pts[i].y*PH);
+      ctx.lineTo(L.pts[i+1].x*PW,L.pts[i+1].y*PH);
+      ctx.stroke();
+    }
+  }
+  ctx.globalCompositeOperation='source-over';
+  const ms=Math.round(performance.now()-t0);
+  document.getElementById('stats').textContent=`${lines.length} lines · ${ms} ms render`;
+}
+function strokeStyle(p){
+  ctx.globalAlpha=S.opacity;
+  if(S.color==='mono')return '#ffffff';
+  if(S.color==='angle'){const a=(buildFieldCache(p)+1)/2;return `hsl(${(hue0+a*120)%360} 70% 65%)`}
+  return `hsl(${(hue0+p.x*140+p.y*80)%360} 70% 65%)`;
+}
+let _field=null;
+function buildFieldCache(p){return _field(p.x,p.y)}
+
+// ---- UI wiring (re-render on every change — static image, cheap enough)
+const $=id=>document.getElementById(id);
+function bind(id,key,fmt){const el=$(id),out=$('o-'+id);
+  const show=()=>{out.textContent=fmt(S[key])};el.value=S[key];show();
+  el.addEventListener('input',()=>{S[key]=el.value;show();render()});}
+function bindSel(id,key){$(id).value=S[key];$(id).addEventListener('change',e=>{S[key]=e.target.value;render()})}
+const f2=v=>(+v).toFixed(2),f0=v=>String(Math.round(v)),f3=v=>(+v).toFixed(4),fp=v=>(+v).toFixed(2)+'%';
+bind('count','count',f0);bind('step','step',f3);bind('maxsteps','maxsteps',f0);
+bind('wmax','wmax',v=>(+v).toFixed(1));bind('wmin','wmin',fp);
+bind('opacity','opacity',f2);
+bind('scale','scale',f2);bind('bend','bend',f2);bind('persistence','persistence',f2);
+bindSel('term','term');bindSel('profile','profile');bindSel('blend','blend');bindSel('color','color');
+$('seed').addEventListener('change',e=>{S.seed=e.target.value;render()});
+$('reroll').addEventListener('click',()=>{S.seed=Math.random().toString(36).slice(2,10);$('seed').value=S.seed;render()});
+
+_field=buildField(S);render();
+
+</script>
+</body>
+</html>

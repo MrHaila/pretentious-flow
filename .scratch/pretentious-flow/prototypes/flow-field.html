@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Answers ticket 02: "How should the Flow Field Stage behave?
+     Knobs: scale, bend strength, octaves (+ persistence, noise type, seed).
+     Modes: arrows / particles / seed-point overlay. Deterministic from seed. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flow Field prototype — pretentious-flow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101014; color: #ddd; font: 13px ui-monospace, Menlo, monospace; display: flex; height: 100vh; overflow: hidden; }
+  #panel { width: 280px; padding: 14px; overflow-y: auto; background: #17171c; border-right: 1px solid #2a2a32; flex-shrink: 0; }
+  #panel h1 { font-size: 13px; margin: 0 0 10px; color: #8bf; font-weight: 600; }
+  .group { border-top: 1px solid #26262e; padding: 10px 0; }
+  .group:first-of-type { border-top: none; }
+  .group > .label { color: #888; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 52px; text-align: right; color: #8bf; }
+  input[type=range] { width: 130px; }
+  select, button { font: inherit; background: #22222a; color: #ddd; border: 1px solid #3a3a44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover { background: #2c2c36; }
+  button.reroll { width: 100%; margin-top: 6px; padding: 6px; }
+  .toggles button { margin: 2px 2px 2px 0; }
+  .toggles button.on { background: #2b4a63; border-color: #4a7a9e; color: #cfe8ff; }
+  #stage-wrap { flex: 1; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #hint { position: absolute; left: 10px; bottom: 8px; color: #666; font-size: 11px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Flow Field prototype</h1>
+
+  <div class="group toggles">
+    <div class="label">View</div>
+    <button id="t-arrows" class="on">arrows</button>
+    <button id="t-particles" class="on">particles</button>
+    <button id="t-seeds">seeds</button>
+    <button id="t-trace">trace</button>
+  </div>
+
+  <div class="group">
+    <div class="label">Field (Flow Field Stage knobs)</div>
+    <div class="row"><label>scale <small>(zoom)</small></label><input type="range" id="scale" min="0.5" max="12" step="0.1" value="3"><output id="o-scale"></output></div>
+    <div class="row"><label>bend strength</label><input type="range" id="bend" min="0.1" max="3" step="0.05" value="1"><output id="o-bend"></output></div>
+    <div class="row"><label>octaves</label><input type="range" id="octaves" min="1" max="6" step="1" value="2"><output id="o-octaves"></output></div>
+    <div class="row"><label>persistence</label><input type="range" id="persistence" min="0.2" max="0.9" step="0.05" value="0.5"><output id="o-persistence"></div></div>
+    <div class="row"><label>noise type</label><select id="noise"><option value="perlin">perlin</option><option value="value">value</option></select></div>
+    <div class="row"><label>angle offset</label><input type="range" id="offset" min="0" max="360" step="5" value="0"><output id="o-offset"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Seed points (Seed Points Stage)</div>
+    <div class="row"><label>count</label><input type="range" id="seedcount" min="50" max="2000" step="50" value="400"><output id="o-seedcount"></output></div>
+    <div class="row"><label>distribution</label><select id="dist"><option value="poisson">poisson-ish</option><option value="random">uniform random</option><option value="grid">grid + jitter</option></select></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Preview</div>
+    <div class="row"><label>particles</label><input type="range" id="pcount" min="200" max="4000" step="100" value="1500"><output id="o-pcount"></output></div>
+    <div class="row"><label>trail fade</label><input type="range" id="fade" min="0.02" max="0.3" step="0.01" value="0.08"><output id="o-fade"></output></div>
+    <div class="row"><label>trace length</label><input type="range" id="tlen" min="20" max="400" step="10" value="150"><output id="o-tlen"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Determinism</div>
+    <div class="row"><label>seed</label><input type="text" id="seed" value="pretentious" style="width:110px;background:#22222a;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:3px 6px"></div>
+    <button class="reroll" id="reroll">reroll seed</button>
+  </div>
+</div>
+<div id="stage-wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">same seed + knobs → identical field. every value below is what a Config module would carry.</div>
+</div>
+
+<script>
+'use strict';
+// ---- seeded RNG (mulberry32) + string seed hash: the Seed contract this stage will use
+function hashSeed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---- Perlin noise, seeded permutation (classic reference implementation)
+function makePerlin(rand){
+  const p=new Uint8Array(512);const perm=[...Array(256).keys()];
+  for(let i=255;i>0;i--){const j=Math.floor(rand()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]]}
+  for(let i=0;i<512;i++)p[i]=perm[i&255];
+  const fade=t=>t*t*t*(t*(t*6-15)+10);
+  const lerp=(a,b,t)=>a+t*(b-a);
+  const grad=(h,x,y)=>{switch(h&3){case 0:return x+y;case 1:return -x+y;case 2:return x-y;default:return -x-y}};
+  return (x,y)=>{
+    const X=Math.floor(x)&255,Y=Math.floor(y)&255;x-=Math.floor(x);y-=Math.floor(y);
+    const u=fade(x),v=fade(y);
+    const a=p[X]+Y,b=p[X+1]+Y;
+    return lerp(lerp(grad(p[a],x,y),grad(p[b],x-1,y),u),lerp(grad(p[a+1],x,y-1),grad(p[b+1],x-1,y-1),u),v);
+  };
+}
+// ---- seeded value noise (smoother, rounder features — different mood)
+function makeValueNoise(rand){
+  const N=256,g=new Float32Array(N*N);for(let i=0;i<g.length;i++)g[i]=rand()*2-1;
+  const fade=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+t*(b-a);
+  const at=(ix,iy)=>g[((iy%N+N)%N)*N+((ix%N+N)%N)];
+  return (x,y)=>{
+    const ix=Math.floor(x),iy=Math.floor(y);x-=ix;y-=iy;
+    const u=fade(x),v=fade(y);
+    return lerp(lerp(at(ix,iy),at(ix+1,iy),u),lerp(at(ix,iy+1),at(ix+1,iy+1),u),v);
+  };
+}
+
+// ---- state = the Config this prototype is probing
+const S={scale:3,bend:1,octaves:2,persistence:0.5,noise:'perlin',offset:0,seedcount:400,dist:'poisson',pcount:1500,fade:0.08,tlen:150,seed:'pretentious'};
+const view={arrows:true,particles:true,seeds:false,trace:false};
+
+// ---- Flow Field Stage: seeded noise → sampler(x,y in [0,1]) → angle
+function buildField(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':field'));
+  const base=cfg.noise==='perlin'?makePerlin(rand):makeValueNoise(rand);
+  const off=cfg.offset*Math.PI/180;
+  return (x,y)=>{ // fBm over base noise; x,y normalized, scaled by zoom
+    let a=0,amp=1,f=cfg.scale,tot=0;
+    for(let o=0;o<cfg.octaves;o++){a+=base(x*f,y*f)*amp;tot+=amp;amp*=cfg.persistence;f*=2}
+    return a/tot*cfg.bend*Math.PI+off;
+  };
+}
+
+// ---- Seed Points Stage: distribution strategies over [0,1]²
+function buildSeeds(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':seeds'));
+  const pts=[];
+  if(cfg.dist==='random'){for(let i=0;i<cfg.seedcount;i++)pts.push({x:rand(),y:rand()})}
+  else if(cfg.dist==='grid'){
+    const n=Math.round(Math.sqrt(cfg.seedcount)),jx=0.5/n;
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++)pts.push({x:(i+rand()*0.8+0.1)/n,y:(j+rand()*0.8+0.1)/n});
+  }else{ // poisson-ish: best-candidate, cheap and good enough to judge
+    const k=10;
+    for(let i=0;i<cfg.seedcount;i++){
+      let best=null,bd=-1;
+      for(let c=0;c<k;c++){const p={x:rand(),y:rand()};let d=Infinity;
+        for(const q of pts){const dx=p.x-q.x,dy=p.y-q.y;const dd=dx*dx+dy*dy;if(dd<d)d=dd}
+        if(d>bd){bd=d;best=p}}
+      pts.push(best);
+    }
+  }
+  return pts;
+}
+
+// ---- canvas plumbing
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W=0,H=0,DPR=1,field=null,seeds=[],particles=[],traces=[];
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);rebuild()}
+addEventListener('resize',resize);
+
+function rebuild(){
+  field=buildField(S);
+  seeds=buildSeeds(S);
+  const rand=mulberry32(hashSeed(S.seed+':particles'));
+  particles=Array.from({length:S.pcount},()=>({x:rand(),y:rand()}));
+  traces=seeds.slice(0,Math.min(seeds.length,300)).map(p=>({x:p.x,y:p.y,len:0}));
+  // paint opaque base once so trails fade correctly
+  ctx.fillStyle='#101014';ctx.fillRect(0,0,W,H);
+  if(view.arrows||view.seeds||view.trace)drawStatic();
+}
+
+function drawStatic(){
+  ctx.fillStyle='#101014';ctx.fillRect(0,0,W,H);
+  if(view.arrows){
+    const step=Math.max(18,Math.round(Math.sqrt(W*H/1400)));
+    ctx.strokeStyle='rgba(140,160,190,0.55)';ctx.fillStyle='rgba(140,160,190,0.55)';ctx.lineWidth=1;
+    for(let px=step/2;px<W;px+=step)for(let py=step/2;py<H;py+=step){
+      const a=field(px/W,py/H),dx=Math.cos(a),dy=Math.sin(a),L=step*0.42;
+      const x0=px-dx*L,y0=py-dy*L,x1=px+dx*L,y1=py+dy*L;
+      ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+      ctx.beginPath();ctx.arc(x1,y1,1.6,0,7);ctx.fill();
+    }
+  }
+  if(view.seeds){
+    ctx.fillStyle='#5af';
+    for(const p of seeds){ctx.beginPath();ctx.arc(p.x*W,p.y*H,1.5,0,7);ctx.fill()}
+  }
+  if(view.trace){
+    ctx.strokeStyle='rgba(120,220,255,0.5)';
+    for(const t of traces){
+      ctx.beginPath();ctx.moveTo(t.x*W,t.y*H);
+      let x=t.x,y=t.y;
+      for(let i=0;i<S.tlen;i++){const a=field(x,y);x+=Math.cos(a)*0.0015;y+=Math.sin(a)*0.0015;
+        if(x<0||x>1||y<0||y>1)break;ctx.lineTo(x*W,y*H)}
+      ctx.stroke();
+    }
+  }
+}
+
+function tick(){
+  if(view.particles){
+    ctx.fillStyle=`rgba(16,16,20,${S.fade})`;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(230,240,255,0.8)';
+    const step=0.0016;
+    for(const p of particles){
+      const a=field(p.x,p.y);p.x+=Math.cos(a)*step;p.y+=Math.sin(a)*step;
+      if(p.x<0||p.x>1||p.y<0||p.y>1){const r=mulberry32((Math.random()*1e9)|0);p.x=r();p.y=r();continue}
+      ctx.fillRect(p.x*W,p.y*H,1,1);
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+// ---- UI wiring
+const $=id=>document.getElementById(id);
+function bindRange(id,key,fmt,cb){const el=$(id),out=$('o-'+id);
+  const show=()=>{out.textContent=fmt(S[key])};el.value=S[key];show();
+  el.addEventListener('input',()=>{S[key]=parseFloat(el.value);show();cb&&cb()});return show}
+const f2=v=>v.toFixed(2),f0=v=>String(Math.round(v));
+bindRange('scale','scale',f2,rebuild);
+bindRange('bend','bend',f2,rebuild);
+bindRange('octaves','octaves',f0,rebuild);
+bindRange('persistence','persistence',f2,rebuild);
+bindRange('offset','offset',v=>Math.round(v)+'°',rebuild);
+bindRange('seedcount','seedcount',f0,rebuild);
+bindRange('pcount','pcount',f0,rebuild);
+bindRange('fade','fade',f2);
+bindRange('tlen','tlen',f0,()=>{if(view.trace)drawStatic()});
+$('noise').addEventListener('change',e=>{S.noise=e.target.value;rebuild()});
+$('dist').addEventListener('change',e=>{S.dist=e.target.value;rebuild()});
+$('seed').addEventListener('change',e=>{S.seed=e.target.value;rebuild()});
+$('reroll').addEventListener('click',()=>{S.seed=Math.random().toString(36).slice(2,10);$('seed').value=S.seed;rebuild()});
+for(const [id,key] of [['t-arrows','arrows'],['t-particles','particles'],['t-seeds','seeds'],['t-trace','trace']]){
+  $(id).addEventListener('click',()=>{view[key]=!view[key];$(id).classList.toggle('on',view[key]);
+    if(!view.particles){ctx.fillStyle='#101014';ctx.fillRect(0,0,W,H)}drawStatic()});
+}
+
+resize();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
