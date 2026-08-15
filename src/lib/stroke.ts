@@ -14,7 +14,7 @@ export const widthScale = (target: Dims): number => target.width / REFERENCE_WID
 export function forEachSegment(
   line: Line,
   target: Dims,
-  draw: (x0: number, y0: number, x1: number, y1: number, width: number) => void,
+  draw: (x0: number, y0: number, x1: number, y1: number, width: number, i: number) => void,
 ): void {
   const scaleX = widthScale(target);
   for (let i = 0; i < line.pts.length - 1; i++) {
@@ -26,6 +26,7 @@ export function forEachSegment(
       line.pts[i + 1].x * target.width,
       line.pts[i + 1].y * target.height,
       w,
+      i,
     );
   }
 }

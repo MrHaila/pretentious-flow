@@ -30,6 +30,8 @@ export interface ColoringConfig {
   mapScale: number;
   saturation: number; // %
   lightness: number; // %
+  widthBoost: number; // % — glow strength from per-line relative width
+  turnBoost: number; // % — glow strength from turn angle vs prev/next segment
 }
 
 export interface BackgroundConfig {

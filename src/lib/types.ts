@@ -10,4 +10,6 @@ export interface Line {
   index: number;
   start: Pt;
   color?: string;
+  /** Per-vertex lightness boost [0,1] from the Coloring Stage; absent = none. */
+  glow?: number[];
 }

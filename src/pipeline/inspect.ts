@@ -1,3 +1,4 @@
+import { parseColor } from "../lib/color";
 import { forEachSegment } from "../lib/stroke";
 import type { Line } from "../lib/types";
 import type { FieldGrid } from "./field-grid";
@@ -15,8 +16,18 @@ export function drawLines(
   ctx.globalAlpha = opts.opacity ?? 1;
   ctx.lineCap = "round";
   for (const line of lines) {
-    ctx.strokeStyle = opts.color ?? line.color ?? "#ffffff";
-    forEachSegment(line, target, (x0, y0, x1, y1, w) => {
+    const [cr, cg, cb] = parseColor(line.color);
+    const glow = opts.color ? undefined : line.glow;
+    forEachSegment(line, target, (x0, y0, x1, y1, w, i) => {
+      if (glow) {
+        const k = 1 + (glow[i] + glow[i + 1]) / 2;
+        const to255 = (c: number) => Math.min(255, Math.round(c * k * 255));
+        ctx.strokeStyle = `rgb(${to255(cr)} ${to255(cg)} ${to255(cb)})`;
+      } else if (opts.color) {
+        ctx.strokeStyle = opts.color;
+      } else {
+        ctx.strokeStyle = line.color ?? "#ffffff";
+      }
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(x0, y0);

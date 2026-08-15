@@ -7,6 +7,8 @@ export const coloring: ColoringConfig = {
   mapScale: 2,
   saturation: 70,
   lightness: 60,
+  widthBoost: 0,
+  turnBoost: 0,
 };
 
 acceptSlice(import.meta.hot, "coloring", (mod) => mod.coloring as ColoringConfig);

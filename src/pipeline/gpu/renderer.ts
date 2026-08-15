@@ -4,6 +4,7 @@
 // transferred as ImageBitmaps by the worker) or a COPY_SRC texture
 // (deterministic CPU readback for PNG export).
 
+import { hslToRgb, parseColor } from "../../lib/color";
 import type { Line } from "../../lib/types";
 import type { BackgroundConfig, Dims, PostConfig } from "../schemas";
 import type { RenderOutput, RenderStats } from "./protocol";
@@ -17,22 +18,6 @@ export interface RenderRequest {
 
 /** Background saturation is fixed; hue + lightness are the knobs. */
 const BACKGROUND_SATURATION = 30;
-
-/** hsl(h s% l%) → 0–1 rgb. */
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  const sat = s / 100;
-  const lig = l / 100;
-  const k = (n: number) => (n + h / 30) % 12;
-  const a = sat * Math.min(lig, 1 - lig);
-  const f = (n: number) => lig - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return [f(0), f(8), f(4)];
-}
-
-function parseColor(color: string | undefined): [number, number, number] {
-  const m = color?.match(/^hsl\(([-\d.]+)\s+([-\d.]+)%\s+([-\d.]+)%\)$/);
-  if (!m) return [1, 1, 1];
-  return hslToRgb(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]));
-}
 
 const LINE_WGSL = /* wgsl */ `
 struct Instance {
@@ -113,7 +98,9 @@ ${FS_VERT}
 
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let uv = (pos.xy + vec2f(0.5)) / vec2f(textureDimensions(compTex));
+  // target is half-res: fragment center (x+0.5)/bw maps to (2x+1)/W — the
+  // exact midpoint of each source texel pair (2× box downsample)
+  let uv = pos.xy * 2.0 / vec2f(textureDimensions(compTex));
   let c = textureSampleLevel(compTex, samp, uv, 0.0).rgb;
   let l = dot(c, vec3f(0.3, 0.59, 0.11));
   let k = select(0.0, 1.0, l > params.x);
@@ -130,7 +117,7 @@ ${FS_VERT}
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let dims = vec2f(textureDimensions(srcTex));
-  let uv = (pos.xy + vec2f(0.5)) / dims;
+  let uv = pos.xy / dims; // pos.xy is already the fragment (texel) center
   let dir = vec2f(params.y, params.z) / dims;
   let sigma = max(params.x, 0.5);
   let radius = i32(ceil(sigma * 3.0));
@@ -156,7 +143,9 @@ ${FS_VERT}
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let comp = textureLoad(compTex, vec2i(pos.xy), 0).rgb;
-  let uv = pos.xy / vec2f(textureDimensions(bloomTex) * vec2u(2u));
+  // 2× upsample: half-res texel centers land at odd full-res coords — linear
+  // filter yields a proper tent filter
+  let uv = pos.xy / vec2f(textureDimensions(compTex));
   let bloom = textureSampleLevel(bloomTex, samp, uv, 0.0).rgb;
   let rgb = clamp(comp + bloom * params.x, vec3f(0.0), vec3f(1.0));
   let toned = clamp(vec3f(params.z) + (rgb - vec3f(params.z)) * params.y, vec3f(0.0), vec3f(1.0));
@@ -180,9 +169,13 @@ function buildInstances(lines: Line[], target: Dims): { data: Float32Array; coun
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
     const [cr, cg, cb] = colors[li];
+    const glow = line.glow;
     for (let i = 0; i < line.pts.length - 1; i++) {
       const avg = ((line.widths[i] + line.widths[i + 1]) / 2) * scale;
       if (avg <= 0.05) continue;
+      // Self-magnify: boost scales the segment's own rgb (hue preserved) so
+      // stacked boosts read as additive brightening toward pastel.
+      const k = glow ? 1 + (glow[i] + glow[i + 1]) / 2 : 1;
       const b = o * STRIDE_FLOATS;
       data[b] = line.pts[i].x * target.width;
       data[b + 1] = line.pts[i].y * target.height;
@@ -190,9 +183,9 @@ function buildInstances(lines: Line[], target: Dims): { data: Float32Array; coun
       data[b + 3] = line.pts[i + 1].y * target.height;
       data[b + 4] = avg / 2;
       data[b + 5] = avg / 2;
-      data[b + 8] = cr;
-      data[b + 9] = cg;
-      data[b + 10] = cb;
+      data[b + 8] = cr * k;
+      data[b + 9] = cg * k;
+      data[b + 10] = cb * k;
       data[b + 11] = 1;
       o++;
     }

@@ -24,7 +24,15 @@ const base: Config = {
     endVariance: 0.35,
     originCull: 0.97,
   },
-  coloring: { hueBase: 210, hueRange: 120, mapScale: 2, saturation: 70, lightness: 60 },
+  coloring: {
+    hueBase: 210,
+    hueRange: 120,
+    mapScale: 2,
+    saturation: 70,
+    lightness: 60,
+    widthBoost: 0,
+    turnBoost: 0,
+  },
   background: { hue: 230, lightness: 5.5 },
   post: {
     lineOpacity: 0.7,
