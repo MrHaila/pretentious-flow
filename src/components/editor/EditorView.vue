@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { drawFieldArrows, drawLines, drawSeedPoints } from "../../pipeline/inspect";
-import type { Intermediates } from "../../pipeline/run";
+import type { Intermediates } from "../../pipeline/intermediates";
+import type { StageSlice } from "../../pipeline/schemas";
 import { PREVIEW_DIMS } from "../../pipeline/schemas";
 import ControlPanel from "./ControlPanel.vue";
 import StagePane from "./StagePane.vue";
@@ -9,7 +10,10 @@ import { stageControls } from "./controls";
 import { fit, viewport, zoom100, zoomBy } from "./viewport";
 
 const props = defineProps<{ intermediates: Intermediates }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{
+  close: [];
+  draft: [slice: StageSlice, values: Record<string, unknown>];
+}>();
 
 /** True zoom %: native preview pixels per CSS pixel (100% = 1:1 pixels). */
 const zoomPercent = computed(() =>
@@ -55,7 +59,7 @@ const rows = computed(() => {
           :native-width="PREVIEW_DIMS.width"
           :native-height="PREVIEW_DIMS.height"
         />
-        <ControlPanel :stage="row.stage" />
+        <ControlPanel :stage="row.stage" @draft="(k, v) => emit('draft', k, v)" />
       </section>
     </div>
   </div>

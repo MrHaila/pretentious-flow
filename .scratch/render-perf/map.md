@@ -26,6 +26,8 @@ A set of throwaway spike experiments that prove a workable render Pipeline — n
 - [Grilling: acceptance criteria](issues/05-grilling-acceptance-criteria.md) — locked: input-gap ≤80 ms, draft ≤50 ms p95, commit ≤100 ms, export ≤1 s, run-once assertion, no Canvas2D fallback, manual gate. (Side-by-side referee later dropped — see integration plan.)
 - [Grilling: integration plan](issues/06-grilling-integration-plan.md) — worker runs all stages (geometry cache lives there), background/image intermediates become transferred ImageBitmaps, outputs field, draft/commit policy per interaction, warmup at app start, no migration referee, layout `src/pipeline/gpu/*` + `client.ts`; spawned execution tickets 08–10.
 - [Grilling: feature detection + front-page warning](issues/07-grilling-feature-detection.md) — 4-step detection at mount (secure context → navigator.gpu → adapter → worker ready handshake), static warning card, one adapter retry, device loss = reload prompt.
+- [Task: promote GPU renderer into src/pipeline/gpu/](issues/08-task-promote-renderer.md) — `gpu/renderer.ts` (persistent device/pipelines, resource pools, outputs, device-loss) + `gpu/worker.ts` (serial queue, geometry cache) + `client.ts` (versioning, draft coalescing, HMR recreate) + `field-grid.ts`; TDD'd client + grid seams.
+- [Task: wire views to render client, delete Canvas2D stages](issues/09-task-wire-views.md) — Viewer/Editor/Thumbs on the render client, Intermediates as ImageBitmaps/FieldGrid, draft→commit policy, capability gate + warning card, device-loss overlay; backgroundStage/postStage/runPipeline/src/spike/ + `#/spike/*` deleted.
 
 ## Not yet specified
 

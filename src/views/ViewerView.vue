@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
-import { PipelineCache, runPipeline, type Intermediates } from "../pipeline/run";
-import { EXPORT_DIMS, PREVIEW_DIMS } from "../pipeline/schemas";
+import { renderClient, DRAFT_DIMS } from "../pipeline/client";
+import type { Intermediates } from "../pipeline/intermediates";
+import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
 import { getSnapshot, saveSnapshot } from "../snapshots/api";
 import { loadConfig, reroll, setSeed, state } from "../state/store";
 
@@ -17,56 +18,110 @@ const savedAs = ref<string | null>(null);
 const error = ref<string | null>(null);
 const showEditor = ref(false);
 const intermediates = ref<Intermediates | null>(null);
+const deviceLost = ref<string | null>(null);
 
-let cache = new PipelineCache();
+/** Old bitmaps close after the panes have certainly moved on to newer ones. */
+let staleBitmaps: ImageBitmap[] = [];
+const retire = (b: ImageBitmap | null | undefined): void => {
+  if (b) staleBitmaps.push(b);
+};
 
-function render(): void {
+function flushStale(): void {
+  const batch = staleBitmaps;
+  staleBitmaps = [];
+  setTimeout(() => batch.forEach((b) => b.close()), 1_000);
+}
+
+function display(bitmap: ImageBitmap): void {
   const canvas = canvasRef.value;
   if (!canvas) return;
-  const run = runPipeline(state.config, PREVIEW_DIMS, cache);
-  intermediates.value = run.intermediates;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.drawImage(run.intermediates.image, 0, 0);
+  const ctx = canvas.getContext("bitmaprenderer");
+  ctx?.transferFromImageBitmap(bitmap);
+}
+
+const stopFrames = renderClient.onFrame((frame) => {
+  if (frame.tag) return; // thumbnails claim their own frames
+  // the viewer canvas's transfer consumes the bitmap — clone for the editor first
+  const forEditor =
+    frame.background || frame.geo ? createImageBitmap(frame.image).catch(() => null) : null;
+  display(frame.image);
+  if (!forEditor) return;
+  const prev = intermediates.value;
+  void forEditor.then((imageClone) => {
+    if (!imageClone) return;
+    intermediates.value = {
+      field: frame.geo?.field ?? prev?.field ?? { cols: 0, rows: 0, angles: new Float32Array(0) },
+      seedPoints: frame.geo?.seedPoints ?? prev?.seedPoints ?? [],
+      lines: frame.geo?.lines ?? prev?.lines ?? [],
+      maskedLines: frame.geo?.maskedLines ?? prev?.maskedLines ?? [],
+      coloredLines: frame.geo?.coloredLines ?? prev?.coloredLines ?? [],
+      background: frame.background ?? prev?.background ?? imageClone,
+      image: imageClone,
+    };
+    retire(prev?.background);
+    retire(prev?.image);
+    flushStale();
+    return undefined;
+  });
+});
+
+const stopLost = renderClient.onLost((reason) => (deviceLost.value = reason));
+const stopError = renderClient.onError((e) => (error.value = e));
+
+function renderFull(): void {
+  renderClient.request(state.config, {
+    dims: PREVIEW_DIMS,
+    outputs: showEditor.value ? ["background", "image"] : ["image"],
+    geo: showEditor.value,
+  });
 }
 
 onMounted(async () => {
+  void renderClient.boot().catch((e: unknown) => (error.value = String(e)));
   if (props.name) {
     try {
       const snapshot = await getSnapshot(decodeURIComponent(props.name));
-      cache = new PipelineCache();
       loadConfig(snapshot.config, snapshot.name);
     } catch (e) {
       error.value = String(e);
       return;
     }
   }
-  render();
+  renderFull();
 });
 
 watch(
   () => state.config,
   () => {
     savedAs.value = null;
-    render();
+    renderFull();
   },
 );
 
+watch(showEditor, () => renderFull());
+
+/** Continuous-control drag: low-res draft of the merged config (ticket 06 Q4). */
+function onDraft(slice: StageSlice, values: Record<string, unknown>): void {
+  renderClient.request({ ...state.config, [slice]: values } as typeof state.config, {
+    dims: DRAFT_DIMS,
+    outputs: ["background", "image"],
+    draft: true,
+  });
+}
+
 async function exportPng(): Promise<void> {
   exporting.value = true;
+  error.value = null;
   try {
-    // geometry cached from the preview run; raster + post run at export dims
-    const { intermediates: full } = runPipeline(state.config, EXPORT_DIMS, cache);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      full.image.toBlob(resolve, "image/png"),
-    );
-    if (!blob) throw new Error("PNG encode failed");
+    const blob = await renderClient.exportPng(state.config);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pretentious-flow-${state.config.seed}-5120x2880.png`;
+    a.download = `pretentious-flow-${state.config.seed}-${EXPORT_DIMS.width}x${EXPORT_DIMS.height}.png`;
     a.click();
     URL.revokeObjectURL(url);
+  } catch (e) {
+    error.value = String(e);
   } finally {
     exporting.value = false;
   }
@@ -89,6 +144,12 @@ async function save(): Promise<void> {
     saving.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  stopFrames();
+  stopLost();
+  stopError();
+});
 </script>
 
 <template>
@@ -126,7 +187,12 @@ async function save(): Promise<void> {
       v-if="showEditor && intermediates"
       :intermediates="intermediates"
       @close="showEditor = false"
+      @draft="onDraft"
     />
+    <div v-if="deviceLost" class="warning overlay" role="alert">
+      <h2>GPU device lost</h2>
+      <p>Reload to retry.</p>
+    </div>
   </main>
 </template>
 
@@ -180,5 +246,29 @@ async function save(): Promise<void> {
   color: #e77;
   margin: 0;
   padding: 8px 16px;
+}
+
+.warning.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  margin: auto;
+  height: fit-content;
+  max-width: 420px;
+  padding: 24px;
+  border: 1px solid #4a3a3a;
+  border-radius: 8px;
+  background: #101014f0;
+  text-align: center;
+}
+
+.warning h2 {
+  margin: 0 0 8px;
+  color: #e77;
+}
+
+.warning p {
+  margin: 0;
+  color: #aa8;
 }
 </style>

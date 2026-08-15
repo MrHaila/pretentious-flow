@@ -5,12 +5,21 @@ import type { StageSlice } from "../../pipeline/schemas";
 import { formatValue, randomizeSlice, type StageControls } from "./controls";
 
 const props = defineProps<{ stage: StageControls }>();
+const emit = defineEmits<{ draft: [slice: StageSlice, values: Record<string, unknown>] }>();
 
 /** Live slider values while dragging — committed to the config on release. */
 const drafts = reactive<Record<string, number>>({});
 
 function sliceValues(): Record<string, unknown> {
   return state.config[props.stage.slice as StageSlice] as unknown as Record<string, unknown>;
+}
+
+function merged(key: string, value: number): Record<string, unknown> {
+  return { ...sliceValues(), [key]: value };
+}
+
+function onDraftInput(key: string, value: number): void {
+  emit("draft", props.stage.slice, merged(key, value));
 }
 
 function commit(key: string, value: number | string): void {
@@ -39,7 +48,10 @@ function randomize(): void {
           :max="control.max"
           :step="control.step"
           :value="drafts[control.key] ?? (sliceValues()[control.key] as number)"
-          @input="drafts[control.key] = parseFloat(($event.target as HTMLInputElement).value)"
+          @input="
+            drafts[control.key] = parseFloat(($event.target as HTMLInputElement).value);
+            onDraftInput(control.key, drafts[control.key]!);
+          "
           @change="commit(control.key, parseFloat(($event.target as HTMLInputElement).value))"
         />
         <output>{{

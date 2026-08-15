@@ -7,7 +7,12 @@ export default defineConfig({
   timeout: 10_000,
   expect: { timeout: 2_000 },
   fullyParallel: true,
-  use: { baseURL: "http://localhost:5173" },
+  use: {
+    baseURL: "http://localhost:5173",
+    // WebGPU: the bundled Playwright Chromium cannot get an adapter on this
+    // machine — run against installed Chrome instead (local-only tool)
+    channel: "chrome",
+  },
   webServer: {
     command: "pnpm exec vp dev --port 5173 --strictPort",
     url: "http://localhost:5173",

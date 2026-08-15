@@ -35,7 +35,7 @@ async function commit(): Promise<void> {
 
 <template>
   <figure class="snap" data-testid="snapshot-card" @click="$emit('open')">
-    <SnapshotThumb :config="config" />
+    <SnapshotThumb :name="name" :config="config" />
     <figcaption>
       <template v-if="!editing">
         <span class="name">{{ name }}</span>

@@ -34,6 +34,8 @@ export interface RenderMsg {
   outputs: RenderOutput[];
   /** Include geometry intermediates in the frame (editor open, full render). */
   geo: boolean;
+  /** Echoed on the frame so concurrent requesters can claim their output. */
+  tag?: string;
 }
 
 export interface ExportMsg {
@@ -56,6 +58,8 @@ export interface FrameMsg {
   type: "frame";
   version: number;
   dims: Dims;
+  /** Requester tag, echoed from the render request. */
+  tag?: string;
   image: ImageBitmap;
   background: ImageBitmap | null;
   stats: RenderStats;

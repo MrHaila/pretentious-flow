@@ -20,14 +20,25 @@ test("clicking a snapshot opens the fullscreen viewer", async ({ page }) => {
   await page.getByTestId("snapshot-card").first().click();
   const preview = page.getByTestId("preview");
   await expect(preview).toBeVisible({ timeout: 30_000 });
-  // the preview raster is painted, not left blank
-  const painted = await preview.evaluate((canvas: HTMLCanvasElement) => {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return false;
-    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return data.some((v) => v !== 0);
-  });
-  expect(painted).toBe(true);
+  // the preview raster is painted, not left blank (bitmaprenderer canvas —
+  // probe via a 2D copy since the canvas itself has no readable 2d context;
+  // poll: the first frame lands asynchronously from the render worker)
+  await expect
+    .poll(
+      () =>
+        preview.evaluate((canvas: HTMLCanvasElement) => {
+          const probe = document.createElement("canvas");
+          probe.width = canvas.width;
+          probe.height = canvas.height;
+          const ctx = probe.getContext("2d");
+          if (!ctx) return false;
+          ctx.drawImage(canvas, 0, 0);
+          const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
+          return data.some((v) => v !== 0);
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 });
 
 test("export yields a 5120×2880 PNG download", async ({ page }) => {

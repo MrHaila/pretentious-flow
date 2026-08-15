@@ -1,5 +1,6 @@
 import { forEachSegment } from "../lib/stroke";
 import type { Line } from "../lib/types";
+import type { FieldGrid } from "./field-grid";
 import type { Dims } from "./schemas";
 
 /** Debug rendering of Line intermediates (dev overview) — plain source-over. */
@@ -29,22 +30,26 @@ export function drawLines(
 /** Debug rendering of the Flow Field as an arrow grid (dev/editor pane). */
 export function drawFieldArrows(
   ctx: CanvasRenderingContext2D,
-  field: (x: number, y: number) => number,
+  grid: FieldGrid,
   target: Dims,
 ): void {
   ctx.fillStyle = "#050507";
   ctx.fillRect(0, 0, target.width, target.height);
-  const step = Math.max(18, Math.round(Math.sqrt((target.width * target.height) / 1400)));
+  const stepX = target.width / grid.cols;
+  const stepY = target.height / grid.rows;
   ctx.strokeStyle = "rgba(255,255,255,0.85)";
   ctx.fillStyle = "rgba(255,255,255,0.95)";
   ctx.lineWidth = Math.max(1.5, target.width / 800);
-  const headR = Math.max(2.5, step * 0.14);
-  for (let px = step / 2; px < target.width; px += step) {
-    for (let py = step / 2; py < target.height; py += step) {
-      const a = field(px / target.width, py / target.height);
+  const headR = Math.max(2.5, Math.min(stepX, stepY) * 0.14);
+  for (let gy = 0; gy < grid.rows; gy++) {
+    for (let gx = 0; gx < grid.cols; gx++) {
+      const a = grid.angles[gy * grid.cols + gx];
+      if (a === undefined) continue;
+      const px = (gx + 0.5) * stepX;
+      const py = (gy + 0.5) * stepY;
       const dx = Math.cos(a);
       const dy = Math.sin(a);
-      const l = step * 0.42;
+      const l = Math.min(stepX, stepY) * 0.42;
       ctx.beginPath();
       ctx.moveTo(px - dx * l, py - dy * l);
       ctx.lineTo(px + dx * l, py + dy * l);

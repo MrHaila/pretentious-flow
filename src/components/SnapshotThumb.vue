@@ -1,19 +1,27 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { PipelineCache, runPipeline } from "../pipeline/run";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { renderClient } from "../pipeline/client";
 import { THUMB_DIMS, type Config } from "../pipeline/schemas";
 
-const props = defineProps<{ config: Config }>();
+const props = defineProps<{ name: string; config: Config }>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 
-onMounted(() => {
+function display(bitmap: ImageBitmap): void {
   const canvas = canvasRef.value;
   if (!canvas) return;
-  const { intermediates } = runPipeline(props.config, THUMB_DIMS, new PipelineCache());
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.drawImage(intermediates.image, 0, 0);
+  const ctx = canvas.getContext("bitmaprenderer");
+  ctx?.transferFromImageBitmap(bitmap);
+}
+
+const stop = renderClient.onFrame((frame) => {
+  if (frame.tag === `thumb:${props.name}`) display(frame.image);
 });
+
+onMounted(() => {
+  renderClient.request(props.config, { dims: THUMB_DIMS, tag: `thumb:${props.name}` });
+});
+
+onBeforeUnmount(stop);
 </script>
 
 <template>

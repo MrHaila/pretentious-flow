@@ -56,6 +56,7 @@ async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Pr
     type: "frame",
     version: msg.version,
     dims: msg.dims,
+    tag: msg.tag,
     image: imageBitmap,
     background: bgBitmap,
     stats: { ...stats, gpuMs },

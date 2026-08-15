@@ -1,14 +1,12 @@
 import { deriveRng } from "../lib/rng";
 import type { Line, Pt } from "../lib/types";
-import { backgroundStage } from "./stages/background";
 import { coloringStage } from "./stages/coloring";
 import { flowFieldStage } from "./stages/flow-field";
 import { maskStage } from "./stages/mask";
 import { pathTracingStage } from "./stages/path-tracing";
-import { postStage } from "./stages/post";
 import { seedPointsStage } from "./stages/seed-points";
-import type { Config, Dims } from "./schemas";
-import type { Intermediates, RunReport, StageName } from "./intermediates";
+import type { Config } from "./schemas";
+import type { RunReport, StageName } from "./intermediates";
 
 type StageKey = string;
 
@@ -56,12 +54,15 @@ export interface GeometryRun {
   lines: Line[];
   maskedLines: Line[];
   coloredLines: Line[];
-  /** Cache key of the final geometry stage — chain into pixel-stage keys. */
+  /** Cache key of the final geometry stage — chains into pixel-stage keys. */
   geoKey: StageKey;
   report: RunReport;
 }
 
-/** Runs Stages 1–5 (everything before pixels). Pure, cache-aware. */
+/**
+ * Runs Stages 1–5 (everything before pixels). Pure, cache-aware. The pixel
+ * Stages (Background, Post) run on the GPU inside the render worker.
+ */
 export function runGeometry(config: Config, cache = new PipelineCache()): GeometryRun {
   const { subSeeds } = config;
   const report: RunReport = { recomputed: [], reused: [] };
@@ -99,46 +100,6 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
     maskedLines,
     coloredLines,
     geoKey: coloredK,
-    report,
-  };
-}
-
-export interface PipelineRun {
-  intermediates: Intermediates;
-  report: RunReport;
-}
-
-/** Runs the full Pipeline: Config + target dims → named Intermediates. */
-export function runPipeline(
-  config: Config,
-  target: Dims,
-  cache = new PipelineCache(),
-): PipelineRun {
-  const geo = runGeometry(config, cache);
-  const report: RunReport = {
-    recomputed: [...geo.report.recomputed],
-    reused: [...geo.report.reused],
-  };
-  const track = tracker(cache, report);
-
-  const bgK = key(geo.geoKey, config.background, config.post.lineOpacity, target);
-  const background = track("background", bgK, () =>
-    backgroundStage(geo.coloredLines, config.background, config.post.lineOpacity, target),
-  );
-
-  const imageK = key(bgK, config.post, config.subSeeds.post, target);
-  const image = track("image", imageK, () => postStage(background, config.post, target));
-
-  return {
-    intermediates: {
-      field: geo.field,
-      seedPoints: geo.seedPoints,
-      lines: geo.lines,
-      maskedLines: geo.maskedLines,
-      coloredLines: geo.coloredLines,
-      background,
-      image,
-    },
     report,
   };
 }

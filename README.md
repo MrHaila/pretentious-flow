@@ -8,9 +8,7 @@ Generative flow-field line art for deterministic 5K desktop backgrounds. Local-o
 
 ## Pipeline
 
-Seven Stages — Flow Field → Seed Points → Path Tracing → Mask → Coloring → Background → Post — each a pure function; a run produces named Intermediates with downstream-only reruns. Geometry is normalized (`[0,1]²`); pixel dims enter only at Background/Post, so preview and export are the same picture. Config lives in hot-reloading TS modules under `src/config/`.
-
-Rendering notes: Lines are stroked fully opaque on their own raster and alpha-composited once over the background (per-segment additive strokes would double-paint every round-cap joint — the historical "dotted lines" bug). Bloom thresholds run on that composite. Legacy snapshots from the pre-Background pipeline are upgraded on read (`rasterize.opacity` → `post.lineOpacity`).
+Seven Stages — Flow Field → Seed Points → Path Tracing → Mask → Coloring → Background → Post — each a pure function; a run produces named Intermediates with downstream-only reruns. Geometry is normalized (`[0,1]²`) and runs inside a **render worker** (`src/pipeline/gpu/`), which also owns the persistent WebGPU device: Background (composite) and Post (bloom + tone) are GPU passes fed from the traced lines, and frames arrive on the main thread as transferred ImageBitmaps. Config lives in hot-reloading TS modules under `src/config/`; the client (`src/pipeline/client.ts`) coalesces slider-drag drafts one-in-flight (512×288) and re-renders full previews on release. WebGPU is required — a front-page warning names the missing capability; there is no Canvas2D fallback. Legacy snapshots from the pre-Background pipeline are upgraded on read (`rasterize.opacity` → `post.lineOpacity`).
 
 ## Commands
 
@@ -19,7 +17,7 @@ pnpm install
 pnpm dev          # dev server (auto-seeds snapshots/first-light.json on first run)
 pnpm check        # format + lint + typecheck
 pnpm test         # unit tests (lib + pipeline + editor)
-pnpm test:e2e     # Playwright (~3s): gallery, viewer, 5120×2880 PNG export, rename
+pnpm test:e2e     # Playwright, installed Chrome (~3s): gallery, viewer, 5120×2880 PNG export, rename
 ```
 
 See `CONTEXT.md` for domain vocabulary and `.scratch/pretentious-flow/spec.md` for the full spec.

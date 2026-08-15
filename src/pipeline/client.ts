@@ -30,6 +30,9 @@ function defaultTransport(): WorkerTransport {
   };
 }
 
+/** Vue reactive proxies fail structured clone — configs are plain JSON data. */
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
 export interface RequestOptions {
   dims: Dims;
   outputs?: RenderOutput[];
@@ -37,6 +40,8 @@ export interface RequestOptions {
   draft?: boolean;
   /** Include geometry intermediates in the frame (Stage Editor open). */
   geo?: boolean;
+  /** Echoed on the frame so concurrent requesters can claim their output. */
+  tag?: string;
 }
 
 /** Bounded event log the perf gate correlates input timing against. */
@@ -66,6 +71,7 @@ interface PendingRequest {
   outputs: RenderOutput[];
   geo: boolean;
   dims: Dims;
+  tag?: string;
 }
 
 export function createRenderClient(factory: TransportFactory = defaultTransport): RenderClient {
@@ -147,10 +153,11 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
     const msg: WorkerRequest = {
       type: "render",
       version,
-      config: p.config,
+      config: plain(p.config),
       dims: p.dims,
       outputs: p.outputs,
       geo: p.geo,
+      tag: p.tag,
     };
     transport.postMessage(msg);
     if (!draft) lastFull = { ...p, version };
@@ -211,6 +218,7 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
         dims: opts.dims,
         outputs: opts.outputs ?? ["image"],
         geo: opts.geo ?? false,
+        tag: opts.tag,
       };
       if (opts.draft && inFlight) {
         pendingDraft = p; // latest draft wins
@@ -228,7 +236,7 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
         const msg: Extract<WorkerRequest, { type: "export" }> = {
           type: "export",
           version,
-          config,
+          config: plain(config),
         };
         exportResolvers.set(version, resolve);
         transport.postMessage(msg);
@@ -281,3 +289,6 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
 
   return client;
 }
+
+/** App-wide render client — one worker for the whole app. */
+export const renderClient = createRenderClient();
