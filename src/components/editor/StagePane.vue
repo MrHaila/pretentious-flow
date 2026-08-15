@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { panBy, viewport, zoomAt } from "./viewport";
+import { panBy, viewport } from "./viewport";
 
 const props = defineProps<{
   draw: (ctx: CanvasRenderingContext2D) => void;
@@ -46,18 +46,6 @@ function onPointerUp(): void {
   dragging.value = false;
 }
 
-function onWheel(e: WheelEvent): void {
-  e.preventDefault();
-  const pane = paneRef.value;
-  if (!pane) return;
-  const rect = pane.getBoundingClientRect();
-  zoomAt(
-    Math.exp(-e.deltaY * 0.0015),
-    (e.clientX - rect.left) / rect.width,
-    (e.clientY - rect.top) / rect.height,
-  );
-}
-
 onMounted(() => {
   const pane = paneRef.value;
   if (pane) {
@@ -65,14 +53,12 @@ onMounted(() => {
       viewport.paneWidth = pane.clientWidth;
     });
     observer.observe(pane);
-    pane.addEventListener("wheel", onWheel, { passive: false });
   }
   redraw();
 });
 
 onUnmounted(() => {
   observer?.disconnect();
-  paneRef.value?.removeEventListener("wheel", onWheel);
 });
 </script>
 

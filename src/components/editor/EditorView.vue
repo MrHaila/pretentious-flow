@@ -11,6 +11,13 @@ import { fit, viewport, zoom100, zoomBy } from "./viewport";
 const props = defineProps<{ intermediates: Intermediates }>();
 const emit = defineEmits<{ close: [] }>();
 
+/** True zoom %: native preview pixels per CSS pixel (100% = 1:1 pixels). */
+const zoomPercent = computed(() =>
+  viewport.paneWidth > 1
+    ? Math.round((viewport.zoom * viewport.paneWidth * 100) / PREVIEW_DIMS.width)
+    : null,
+);
+
 /** One row per Stage: pane draw fn bound to the current Intermediates. */
 const rows = computed(() => {
   const it = props.intermediates;
@@ -32,12 +39,12 @@ const rows = computed(() => {
   <div class="editor" data-testid="editor">
     <header class="bar">
       <span class="title">Stage editor</span>
-      <span class="hint">drag to pan · scroll to zoom — panes stay in sync</span>
+      <span class="hint">drag to pan · zoom buttons keep panes in sync</span>
       <span class="spacer" />
       <button data-testid="zoom-out" @click="zoomBy(1 / 1.25)">−</button>
-      <span class="zoom">{{ Math.round(viewport.zoom * 100) }}%</span>
+      <span class="zoom">{{ zoomPercent !== null ? `${zoomPercent}%` : "…" }}</span>
       <button data-testid="zoom-in" @click="zoomBy(1.25)">+</button>
-      <button data-testid="zoom-100" @click="zoom100(PREVIEW_DIMS.width)">100%</button>
+      <button data-testid="zoom-100" @click="zoom100(PREVIEW_DIMS.width)">1:1</button>
       <button data-testid="zoom-fit" @click="fit()">fit</button>
       <button data-testid="editor-close" @click="emit('close')">close ✕</button>
     </header>

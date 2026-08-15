@@ -3,7 +3,7 @@
 Generative flow-field line art for deterministic 5K desktop backgrounds. Local-only dev tool.
 
 - **Gallery** (`/#/`): thumbnails of every Snapshot in `snapshots/`, rendered deterministically from each Snapshot's Config.
-- **Viewer** (`/#/view/:name`): 2560×1440 preview of the same picture, per-category reroll (flow / color / post), snapshot save, 5120×2880 PNG export, and a **stage editor**: every Stage as a large preview pane with its config controls and a randomize button beside it, and a synced zoom/pan viewport (drag to pan, scroll to zoom, 100%/fit) across all panes.
+- **Viewer** (`/#/view/:name`): 2560×1440 preview of the same picture, per-category reroll (flow / color / post), snapshot save, 5120×2880 PNG export, and a **stage editor**: every Stage as a large preview pane with its config controls and a randomize button beside it, and a synced zoom/pan viewport (drag to pan, zoom buttons with a true 1:1 pixel mode) across all panes.
 - **Snapshots are named by their seed** — renaming a Snapshot in the Gallery renames its seed (the picture itself is untouched).
 
 ## Pipeline

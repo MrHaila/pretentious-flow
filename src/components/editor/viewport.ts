@@ -55,15 +55,6 @@ export function zoomBy(factor: number): void {
   setZoom(viewport.zoom * factor);
 }
 
-export function zoomAt(factor: number, cursorX: number, cursorY: number): void {
-  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, viewport.zoom * factor));
-  if (next === viewport.zoom) return;
-  viewport.panX = anchoredPan(viewport.panX, viewport.zoom, next, cursorX);
-  viewport.panY = anchoredPan(viewport.panY, viewport.zoom, next, cursorY);
-  viewport.zoom = next;
-  clampPan(viewport);
-}
-
 /** Drag the picture by (dxPx, dyPx) screen px inside a pane of `paneWidth` px. */
 export function panBy(dxPx: number, dyPx: number, paneWidth: number): void {
   viewport.panX -= dxPx / (paneWidth * viewport.zoom);
