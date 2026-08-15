@@ -109,7 +109,7 @@ async function save(): Promise<void> {
       </button>
     </header>
     <p v-if="error" class="error">{{ error }}</p>
-    <div class="stage">
+    <div class="canvas-wrap">
       <canvas
         ref="canvasRef"
         data-testid="preview"
@@ -117,7 +117,11 @@ async function save(): Promise<void> {
         :height="PREVIEW_DIMS.height"
       />
     </div>
-    <DevOverview v-if="showDev && intermediates" :intermediates="intermediates" />
+    <DevOverview
+      v-if="showDev && intermediates"
+      :intermediates="intermediates"
+      @close="showDev = false"
+    />
   </main>
 </template>
 
@@ -149,7 +153,7 @@ async function save(): Promise<void> {
   flex: 1;
 }
 
-.stage {
+.canvas-wrap {
   flex: 1;
   display: flex;
   align-items: center;
@@ -158,7 +162,7 @@ async function save(): Promise<void> {
   padding: 12px;
 }
 
-.stage canvas {
+.canvas-wrap canvas {
   max-width: 100%;
   max-height: 100%;
   aspect-ratio: 16 / 9;

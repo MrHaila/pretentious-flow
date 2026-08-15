@@ -1,5 +1,5 @@
 import type { FlowFieldConfig } from "../pipeline/schemas";
-import { emitConfigSliceChanged } from "./hmr";
+import { acceptSlice } from "./hmr";
 
 export const flowField: FlowFieldConfig = {
   noise: "value",
@@ -10,8 +10,4 @@ export const flowField: FlowFieldConfig = {
   angleOffsetDeg: 0,
 };
 
-if (import.meta.hot) {
-  import.meta.hot.accept((mod) => {
-    if (mod?.flowField) emitConfigSliceChanged({ slice: "flowField", value: mod.flowField });
-  });
-}
+acceptSlice(import.meta.hot, "flowField", (mod) => mod.flowField as FlowFieldConfig);

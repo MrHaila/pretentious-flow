@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { randomSeed } from "../lib/rng";
 import type { Config } from "../pipeline/schemas";
 import * as flowField from "../config/flow-field";
 import * as seedPoints from "../config/seed-points";
@@ -11,13 +12,9 @@ import { seed as defaultSeed } from "../config/seed";
 import { onConfigSliceChanged } from "../config/hmr";
 
 export function defaultConfig(): Config {
-  return {
+  return withDerivedSubSeeds({
     seed: defaultSeed,
-    subSeeds: {
-      flow: `${defaultSeed}:flow`,
-      color: `${defaultSeed}:color`,
-      post: `${defaultSeed}:post`,
-    },
+    subSeeds: { flow: "", color: "", post: "" },
     flowField: { ...flowField.flowField },
     seedPoints: { ...seedPoints.seedPoints },
     pathTracing: { ...pathTracing.pathTracing },
@@ -25,12 +22,21 @@ export function defaultConfig(): Config {
     coloring: { ...coloring.coloring },
     rasterize: { ...rasterize.rasterize },
     post: { ...post.post },
+  });
+}
+
+function withDerivedSubSeeds(config: Config): Config {
+  return {
+    ...config,
+    subSeeds: {
+      flow: `${config.seed}:flow`,
+      color: `${config.seed}:color`,
+      post: `${config.seed}:post`,
+    },
   };
 }
 
-export type SubSeedCategory = "flow" | "color" | "post";
-
-let rerollCounter = 0;
+export type SubSeedCategory = keyof Config["subSeeds"];
 
 interface AppState {
   config: Config;
@@ -45,13 +51,9 @@ export const state = reactive<AppState>({
 
 /** Reroll a category sub-seed → only that category's Stages recompute. */
 export function reroll(category: SubSeedCategory): void {
-  rerollCounter++;
   state.config = {
     ...state.config,
-    subSeeds: {
-      ...state.config.subSeeds,
-      [category]: `${state.config.seed}:${category}:${rerollCounter}`,
-    },
+    subSeeds: { ...state.config.subSeeds, [category]: randomSeed() },
   };
 }
 
@@ -62,5 +64,10 @@ export function loadConfig(config: Config, snapshotName: string | null): void {
 
 // Vite HMR on config modules pushes new slice values into the live config.
 onConfigSliceChanged(({ slice, value }) => {
+  if (slice === "seed") {
+    // a new image Seed re-derives every sub-seed
+    state.config = withDerivedSubSeeds({ ...state.config, seed: value as string });
+    return;
+  }
   state.config = { ...state.config, [slice]: value };
 });

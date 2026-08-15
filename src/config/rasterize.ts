@@ -1,12 +1,8 @@
 import type { RasterizeConfig } from "../pipeline/schemas";
-import { emitConfigSliceChanged } from "./hmr";
+import { acceptSlice } from "./hmr";
 
 export const rasterize: RasterizeConfig = {
   opacity: 0.7,
 };
 
-if (import.meta.hot) {
-  import.meta.hot.accept((mod) => {
-    if (mod?.rasterize) emitConfigSliceChanged({ slice: "rasterize", value: mod.rasterize });
-  });
-}
+acceptSlice(import.meta.hot, "rasterize", (mod) => mod.rasterize as RasterizeConfig);

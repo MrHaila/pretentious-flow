@@ -1,5 +1,5 @@
 import type { PostConfig } from "../pipeline/schemas";
-import { emitConfigSliceChanged } from "./hmr";
+import { acceptSlice } from "./hmr";
 
 export const post: PostConfig = {
   background: "#0a0a10",
@@ -10,8 +10,4 @@ export const post: PostConfig = {
   tonePivot: 0.5,
 };
 
-if (import.meta.hot) {
-  import.meta.hot.accept((mod) => {
-    if (mod?.post) emitConfigSliceChanged({ slice: "post", value: mod.post });
-  });
-}
+acceptSlice(import.meta.hot, "post", (mod) => mod.post as PostConfig);

@@ -8,7 +8,6 @@ const DEFAULT_SNAPSHOT_NAME = "first-light";
 
 interface SnapshotPayload {
   name?: string;
-  createdAt?: string;
   config: unknown;
 }
 
@@ -86,7 +85,7 @@ export function snapshotsPlugin(): Plugin {
             const file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
             const snapshot = {
               name: saveName,
-              createdAt: payload.createdAt ?? new Date().toISOString(),
+              createdAt: new Date().toISOString(),
               config: payload.config,
             };
             fs.writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);

@@ -35,6 +35,21 @@ export class PipelineCache {
 const key = (...parts: unknown[]): string =>
   parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join("|");
 
+/** Run one Stage against the cache, recording whether it recomputed or was reused. */
+function tracker(cache: PipelineCache, report: RunReport) {
+  return <T>(stage: StageName, k: StageKey, compute: () => T): T => {
+    const hit = cache.get<T>(stage, k);
+    if (hit !== undefined) {
+      report.reused.push(stage);
+      return hit;
+    }
+    const output = compute();
+    cache.set(stage, k, output);
+    report.recomputed.push(stage);
+    return output;
+  };
+}
+
 export interface GeometryRun {
   field: (x: number, y: number) => number;
   seedPoints: Pt[];
@@ -49,19 +64,8 @@ export interface GeometryRun {
 /** Runs Stages 1–5 (everything before pixels). Pure, cache-aware. */
 export function runGeometry(config: Config, cache = new PipelineCache()): GeometryRun {
   const { subSeeds } = config;
-  const recomputed: StageName[] = [];
-  const reused: StageName[] = [];
-  const track = <T>(stage: StageName, k: StageKey, compute: () => T): T => {
-    const hit = cache.get<T>(stage, k);
-    if (hit !== undefined) {
-      reused.push(stage);
-      return hit;
-    }
-    const output = compute();
-    cache.set(stage, k, output);
-    recomputed.push(stage);
-    return output;
-  };
+  const report: RunReport = { recomputed: [], reused: [] };
+  const track = tracker(cache, report);
 
   const fieldK = key(subSeeds.flow, "field", config.flowField);
   const field = track("field", fieldK, () =>
@@ -95,7 +99,7 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
     maskedLines,
     coloredLines,
     geoKey: coloredK,
-    report: { recomputed, reused },
+    report,
   };
 }
 
@@ -111,26 +115,18 @@ export function runPipeline(
   cache = new PipelineCache(),
 ): PipelineRun {
   const geo = runGeometry(config, cache);
-  const recomputed = [...geo.report.recomputed];
-  const reused = [...geo.report.reused];
-  const track = <T>(stage: StageName, k: StageKey, compute: () => T): T => {
-    const hit = cache.get<T>(stage, k);
-    if (hit !== undefined) {
-      reused.push(stage);
-      return hit;
-    }
-    const output = compute();
-    cache.set(stage, k, output);
-    recomputed.push(stage);
-    return output;
+  const report: RunReport = {
+    recomputed: [...geo.report.recomputed],
+    reused: [...geo.report.reused],
   };
+  const track = tracker(cache, report);
 
   const rasterK = key(geo.geoKey, config.rasterize, target);
   const raster = track("raster", rasterK, () =>
     rasterizeStage(geo.coloredLines, config.rasterize, target),
   );
 
-  const imageK = key(rasterK, config.post, subKey(config), target);
+  const imageK = key(rasterK, config.post, config.subSeeds.post, target);
   const image = track("image", imageK, () => postStage(raster, config.post, target));
 
   return {
@@ -143,8 +139,6 @@ export function runPipeline(
       raster,
       image,
     },
-    report: { recomputed, reused },
+    report,
   };
 }
-
-const subKey = (config: Config): string => key(config.subSeeds.post);

@@ -3,8 +3,8 @@ import { taperWidths } from "../../lib/taper";
 import type { Line, Pt } from "../../lib/types";
 import type { PathTracingConfig } from "../schemas";
 
-export const STEP = 0.0015;
-export const MAX_STEPS = 200;
+export const TRACE_STEP = 0.0015;
+export const TRACE_MAX_STEPS = 200;
 
 /**
  * Path Tracing Stage: bi-directional trace through the Flow Field from each
@@ -25,10 +25,10 @@ export function pathTracingStage(
       let x = seed.x;
       let y = seed.y;
       const pts = dir === 1 ? forward : backward;
-      for (let i = 0; i < MAX_STEPS; i++) {
+      for (let i = 0; i < TRACE_MAX_STEPS; i++) {
         const angle = field(x, y);
-        x += Math.cos(angle) * STEP * dir;
-        y += Math.sin(angle) * STEP * dir;
+        x += Math.cos(angle) * TRACE_STEP * dir;
+        y += Math.sin(angle) * TRACE_STEP * dir;
         if (x < 0 || x > 1 || y < 0 || y > 1) break;
         pts.push({ x, y });
       }

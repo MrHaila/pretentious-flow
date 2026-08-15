@@ -1,5 +1,5 @@
 import type { MaskConfig } from "../pipeline/schemas";
-import { emitConfigSliceChanged } from "./hmr";
+import { acceptSlice } from "./hmr";
 
 export const mask: MaskConfig = {
   shape: "oval",
@@ -11,8 +11,4 @@ export const mask: MaskConfig = {
   originCull: 0.97,
 };
 
-if (import.meta.hot) {
-  import.meta.hot.accept((mod) => {
-    if (mod?.mask) emitConfigSliceChanged({ slice: "mask", value: mod.mask });
-  });
-}
+acceptSlice(import.meta.hot, "mask", (mod) => mod.mask as MaskConfig);

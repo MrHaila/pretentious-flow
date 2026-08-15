@@ -1,5 +1,5 @@
 import type { ColoringConfig } from "../pipeline/schemas";
-import { emitConfigSliceChanged } from "./hmr";
+import { acceptSlice } from "./hmr";
 
 export const coloring: ColoringConfig = {
   hueBase: 210,
@@ -9,9 +9,4 @@ export const coloring: ColoringConfig = {
   lightness: 60,
 };
 
-if (import.meta.hot) {
-  import.meta.hot.accept((mod) => {
-    console.log("[hmr] accept fired, mod:", !!mod, mod && Object.keys(mod));
-    if (mod?.coloring) emitConfigSliceChanged({ slice: "coloring", value: mod.coloring });
-  });
-}
+acceptSlice(import.meta.hot, "coloring", (mod) => mod.coloring as ColoringConfig);
