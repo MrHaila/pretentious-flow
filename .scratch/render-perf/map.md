@@ -25,9 +25,12 @@ A set of throwaway spike experiments that prove a workable render Pipeline — n
 - [Prototype: non-blocking scheduling spike](issues/04-prototype-nonblocking-scheduling.md) — Worker owns persistent device + pipelines + geometry cache; drafts coalesced one-in-flight during drag, full render on commit; input gap 37 ms vs today's 229 ms; commit→preview 5–10 ms; 5K export fully in worker. transferToImageBitmap on webgpu-context works.
 - [Grilling: acceptance criteria](issues/05-grilling-acceptance-criteria.md) — locked: input-gap ≤80 ms, draft ≤50 ms p95, commit ≤100 ms, export ≤1 s, run-once assertion, no Canvas2D fallback, manual gate. (Side-by-side referee later dropped — see integration plan.)
 - [Grilling: integration plan](issues/06-grilling-integration-plan.md) — worker runs all stages (geometry cache lives there), background/image intermediates become transferred ImageBitmaps, outputs field, draft/commit policy per interaction, warmup at app start, no migration referee, layout `src/pipeline/gpu/*` + `client.ts`; spawned execution tickets 08–10.
+- [Grilling: feature detection + front-page warning](issues/07-grilling-feature-detection.md) — 4-step detection at mount (secure context → navigator.gpu → adapter → worker ready handshake), static warning card, one adapter retry, device loss = reload prompt.
 
 ## Not yet specified
 
-- Thumbnail strategy for the Gallery (persist PNG cache vs re-render in the now-cheap worker) — settles during execution, likely with ticket 09.
+- Thumbnail strategy for the Gallery — decide during ticket 09 execution (persist PNG cache vs re-render in the now-cheap worker); too small to pre-chart.
 
 ## Out of scope
+
+<!-- nothing ruled out beyond the destination -->
