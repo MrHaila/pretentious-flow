@@ -1,6 +1,6 @@
 # Prototype: non-blocking scheduling spike
 
-Status: open
+Status: claimed
 Type: prototype
 Blocked by: 02, 03
 
