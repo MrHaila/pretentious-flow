@@ -8,8 +8,8 @@ export const widthScale = (target: Dims): number => target.width / REFERENCE_WID
 
 /**
  * Iterate a Line's drawable segments with their strokable widths (averaged per
- * segment, scaled to target dims). Skips sub-pixel segments. Shared by Rasterize
- * and the dev-overview inspector.
+ * segment, scaled to target dims). Skips sub-pixel segments. Shared by the Background
+ * Stage and the editor inspector.
  */
 export function forEachSegment(
   line: Line,

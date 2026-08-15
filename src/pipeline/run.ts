@@ -1,11 +1,11 @@
 import { deriveRng } from "../lib/rng";
 import type { Line, Pt } from "../lib/types";
+import { backgroundStage } from "./stages/background";
 import { coloringStage } from "./stages/coloring";
 import { flowFieldStage } from "./stages/flow-field";
 import { maskStage } from "./stages/mask";
 import { pathTracingStage } from "./stages/path-tracing";
 import { postStage } from "./stages/post";
-import { rasterizeStage } from "./stages/rasterize";
 import { seedPointsStage } from "./stages/seed-points";
 import type { Config, Dims } from "./schemas";
 import type { Intermediates, RunReport, StageName } from "./intermediates";
@@ -121,13 +121,13 @@ export function runPipeline(
   };
   const track = tracker(cache, report);
 
-  const rasterK = key(geo.geoKey, config.rasterize, target);
-  const raster = track("raster", rasterK, () =>
-    rasterizeStage(geo.coloredLines, config.rasterize, target),
+  const bgK = key(geo.geoKey, config.background, config.post.lineOpacity, target);
+  const background = track("background", bgK, () =>
+    backgroundStage(geo.coloredLines, config.background, config.post.lineOpacity, target),
   );
 
-  const imageK = key(rasterK, config.post, config.subSeeds.post, target);
-  const image = track("image", imageK, () => postStage(raster, config.post, target));
+  const imageK = key(bgK, config.post, config.subSeeds.post, target);
+  const image = track("image", imageK, () => postStage(background, config.post, target));
 
   return {
     intermediates: {
@@ -136,7 +136,7 @@ export function runPipeline(
       lines: geo.lines,
       maskedLines: geo.maskedLines,
       coloredLines: geo.coloredLines,
-      raster,
+      background,
       image,
     },
     report,

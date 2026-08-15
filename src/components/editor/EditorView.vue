@@ -21,7 +21,7 @@ const rows = computed(() => {
       drawLines(ctx, it.lines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
     mask: (ctx) => drawLines(ctx, it.maskedLines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
     coloring: (ctx) => drawLines(ctx, it.coloredLines, PREVIEW_DIMS),
-    rasterize: (ctx) => ctx.drawImage(it.raster, 0, 0),
+    background: (ctx) => ctx.drawImage(it.background, 0, 0),
     post: (ctx) => ctx.drawImage(it.image, 0, 0),
   };
   return stageControls.map((stage) => ({ stage, draw: draw[stage.slice] }));

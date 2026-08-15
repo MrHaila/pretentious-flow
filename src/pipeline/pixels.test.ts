@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PipelineCache, runPipeline } from "./run";
 import { postStage } from "./stages/post";
-import { rasterizeStage } from "./stages/rasterize";
+import { backgroundStage } from "./stages/background";
 import type { Config } from "./schemas";
 
 vi.mock("./stages/post", () => ({
   postStage: vi.fn((): HTMLCanvasElement => ({ fake: "post" }) as unknown as HTMLCanvasElement),
 }));
-vi.mock("./stages/rasterize", () => ({
-  rasterizeStage: vi.fn(
-    (): HTMLCanvasElement => ({ fake: "raster" }) as unknown as HTMLCanvasElement,
+vi.mock("./stages/background", () => ({
+  backgroundStage: vi.fn(
+    (): HTMLCanvasElement => ({ fake: "background" }) as unknown as HTMLCanvasElement,
   ),
-  makeCanvas: (): HTMLCanvasElement => ({}) as unknown as HTMLCanvasElement,
-  REFERENCE_WIDTH: 5120,
+  backgroundColor: (hue: number, lightness: number): string => `hsl(${hue} 30% ${lightness}%)`,
+  BACKGROUND_SATURATION: 30,
 }));
 
 const base: Config = {
@@ -38,9 +38,9 @@ const base: Config = {
     originCull: 0.97,
   },
   coloring: { hueBase: 210, hueRange: 120, mapScale: 2, saturation: 70, lightness: 60 },
-  rasterize: { opacity: 0.7 },
+  background: { hue: 230, lightness: 5.5 },
   post: {
-    background: "#0a0a10",
+    lineOpacity: 0.7,
     bloomIntensity: 0.5,
     bloomRadius: 8,
     bloomThreshold: 0.58,
@@ -53,20 +53,20 @@ const target = { width: 64, height: 36 };
 
 describe("runPipeline pixel-stage caching", () => {
   beforeEach(() => {
-    vi.mocked(rasterizeStage).mockClear();
+    vi.mocked(backgroundStage).mockClear();
     vi.mocked(postStage).mockClear();
   });
 
-  it("reuses raster and image on an identical rerun", () => {
+  it("reuses background and image on an identical rerun", () => {
     const cache = new PipelineCache();
     runPipeline(base, target, cache);
     const run = runPipeline(base, target, cache);
     expect(run.report.recomputed).toEqual([]);
-    expect(rasterizeStage).toHaveBeenCalledTimes(1);
+    expect(backgroundStage).toHaveBeenCalledTimes(1);
     expect(postStage).toHaveBeenCalledTimes(1);
   });
 
-  it("invalidates raster and image when coloring changes (regression: stale image)", () => {
+  it("invalidates background and image when coloring changes", () => {
     const cache = new PipelineCache();
     runPipeline(base, target, cache);
     const run = runPipeline(
@@ -74,8 +74,8 @@ describe("runPipeline pixel-stage caching", () => {
       target,
       cache,
     );
-    expect(run.report.recomputed).toEqual(["coloredLines", "raster", "image"]);
-    expect(rasterizeStage).toHaveBeenCalledTimes(2);
+    expect(run.report.recomputed).toEqual(["coloredLines", "background", "image"]);
+    expect(backgroundStage).toHaveBeenCalledTimes(2);
     expect(postStage).toHaveBeenCalledTimes(2);
   });
 
@@ -84,14 +84,32 @@ describe("runPipeline pixel-stage caching", () => {
     runPipeline(base, target, cache);
     const run = runPipeline({ ...base, post: { ...base.post, toneContrast: 1.1 } }, target, cache);
     expect(run.report.recomputed).toEqual(["image"]);
-    expect(rasterizeStage).toHaveBeenCalledTimes(1);
+    expect(backgroundStage).toHaveBeenCalledTimes(1);
     expect(postStage).toHaveBeenCalledTimes(2);
+  });
+
+  it("invalidates background and image when the background hue changes", () => {
+    const cache = new PipelineCache();
+    runPipeline(base, target, cache);
+    const run = runPipeline(
+      { ...base, background: { ...base.background, hue: 40 } },
+      target,
+      cache,
+    );
+    expect(run.report.recomputed).toEqual(["background", "image"]);
+  });
+
+  it("invalidates background and image when line opacity changes", () => {
+    const cache = new PipelineCache();
+    runPipeline(base, target, cache);
+    const run = runPipeline({ ...base, post: { ...base.post, lineOpacity: 0.4 } }, target, cache);
+    expect(run.report.recomputed).toEqual(["background", "image"]);
   });
 
   it("rerenders at different target dims", () => {
     const cache = new PipelineCache();
     runPipeline(base, target, cache);
     const run = runPipeline(base, { width: 128, height: 72 }, cache);
-    expect(run.report.recomputed).toEqual(["raster", "image"]);
+    expect(run.report.recomputed).toEqual(["background", "image"]);
   });
 });

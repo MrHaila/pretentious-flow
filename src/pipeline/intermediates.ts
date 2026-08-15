@@ -6,7 +6,7 @@ export type StageName =
   | "lines"
   | "maskedLines"
   | "coloredLines"
-  | "raster"
+  | "background"
   | "image";
 
 /** Named, inspectable outputs of every Stage in a Pipeline run. */
@@ -16,7 +16,7 @@ export interface Intermediates {
   lines: Line[];
   maskedLines: Line[];
   coloredLines: Line[];
-  raster: HTMLCanvasElement;
+  background: HTMLCanvasElement;
   image: HTMLCanvasElement;
 }
 

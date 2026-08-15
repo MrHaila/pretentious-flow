@@ -25,9 +25,9 @@ const base: Config = {
     originCull: 0.97,
   },
   coloring: { hueBase: 210, hueRange: 120, mapScale: 2, saturation: 70, lightness: 60 },
-  rasterize: { opacity: 0.7 },
+  background: { hue: 230, lightness: 5.5 },
   post: {
-    background: "#0a0a10",
+    lineOpacity: 0.7,
     bloomIntensity: 0.5,
     bloomRadius: 8,
     bloomThreshold: 0.58,

@@ -32,12 +32,13 @@ export interface ColoringConfig {
   lightness: number; // %
 }
 
-export interface RasterizeConfig {
-  opacity: number;
+export interface BackgroundConfig {
+  hue: number; // degrees
+  lightness: number; // % — kept low: dark backgrounds
 }
 
 export interface PostConfig {
-  background: string;
+  lineOpacity: number;
   bloomIntensity: number;
   bloomRadius: number; // blur px @full res, 2–20
   bloomThreshold: number;
@@ -58,7 +59,7 @@ export interface Config {
   pathTracing: PathTracingConfig;
   mask: MaskConfig;
   coloring: ColoringConfig;
-  rasterize: RasterizeConfig;
+  background: BackgroundConfig;
   post: PostConfig;
 }
 

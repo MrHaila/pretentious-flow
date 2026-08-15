@@ -1,33 +1,26 @@
+import { ctx2d, makeCanvas } from "../../lib/canvas";
 import type { Dims, PostConfig } from "../schemas";
-import { makeCanvas } from "./rasterize";
 
 /**
- * Post Stage: compositor (background + foreground) → bloom (half-res, hard
- * luminance threshold, canvas-filter blur, additive) → tone curve
- * (contrast around pivot, per-pixel).
+ * Post Stage: bloom (half-res, hard luminance threshold, canvas-filter blur,
+ * additive) → tone curve (contrast around pivot, per-pixel). Input is the
+ * Background Stage's composite.
  */
 export function postStage(
-  raster: HTMLCanvasElement,
+  composite: HTMLCanvasElement,
   cfg: PostConfig,
   target: Dims,
 ): HTMLCanvasElement {
   const out = makeCanvas(target.width, target.height);
-  const ctx = out.getContext("2d");
-  if (!ctx) throw new Error("no 2d context");
+  const ctx = ctx2d(out);
+  ctx.drawImage(composite, 0, 0);
 
-  // compositor
-  ctx.fillStyle = cfg.background;
-  ctx.fillRect(0, 0, target.width, target.height);
-  ctx.drawImage(raster, 0, 0);
-
-  // bloom
   if (cfg.bloomIntensity > 0.01) {
     const bw = Math.max(1, Math.round(target.width / 2));
     const bh = Math.max(1, Math.round(target.height / 2));
     const bright = makeCanvas(bw, bh);
-    const bc = bright.getContext("2d");
-    if (!bc) throw new Error("no 2d context");
-    bc.drawImage(raster, 0, 0, bw, bh);
+    const bc = ctx2d(bright);
+    bc.drawImage(composite, 0, 0, bw, bh);
     const img = bc.getImageData(0, 0, bw, bh);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -36,12 +29,10 @@ export function postStage(
       d[i] *= k;
       d[i + 1] *= k;
       d[i + 2] *= k;
-      d[i + 3] = k ? Math.round(l * 255) : 0;
     }
     bc.putImageData(img, 0, 0);
     const blurred = makeCanvas(bw, bh);
-    const blc = blurred.getContext("2d");
-    if (!blc) throw new Error("no 2d context");
+    const blc = ctx2d(blurred);
     blc.filter = `blur(${cfg.bloomRadius / 2}px)`;
     blc.drawImage(bright, 0, 0);
     ctx.globalCompositeOperation = "lighter";
@@ -51,7 +42,6 @@ export function postStage(
     ctx.globalCompositeOperation = "source-over";
   }
 
-  // tone curve
   if (cfg.toneContrast !== 1) {
     const img = ctx.getImageData(0, 0, target.width, target.height);
     const d = img.data;

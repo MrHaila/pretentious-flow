@@ -2,7 +2,7 @@ import type { PostConfig } from "../pipeline/schemas";
 import { acceptSlice } from "./hmr";
 
 export const post: PostConfig = {
-  background: "#0a0a10",
+  lineOpacity: 0.7,
   bloomIntensity: 0.5,
   bloomRadius: 8,
   bloomThreshold: 0.58,

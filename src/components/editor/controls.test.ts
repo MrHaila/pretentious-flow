@@ -15,7 +15,7 @@ describe("stageControls", () => {
       "pathTracing",
       "mask",
       "coloring",
-      "rasterize",
+      "background",
       "post",
     ]);
   });
@@ -42,9 +42,9 @@ describe("stageControls", () => {
         originCull: 0.97,
       },
       coloring: { hueBase: 210, hueRange: 120, mapScale: 2, saturation: 70, lightness: 60 },
-      rasterize: { opacity: 0.7 },
+      background: { hue: 230, lightness: 5.5 },
       post: {
-        background: "#0a0a10",
+        lineOpacity: 0.7,
         bloomIntensity: 0.5,
         bloomRadius: 8,
         bloomThreshold: 0.58,
@@ -84,10 +84,18 @@ describe("randomizeSlice", () => {
     expect(["value", "perlin"]).toContain(next.noise);
   });
 
-  it("leaves color controls and unlisted keys untouched", () => {
-    const current = { ...controlBySlice("post"), background: "#0a0a10" };
-    const next = randomizeSlice("post", current, sequenceRng([0.5]));
-    expect(next.background).toBe("#0a0a10");
+  it("randomizes the background to a dark color within the lightness range", () => {
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+      const next = randomizeSlice(
+        "background",
+        { hue: 230, lightness: 5.5 },
+        sequenceRng([r, 1 - r]),
+      ) as { hue: number; lightness: number };
+      expect(next.hue).toBeGreaterThanOrEqual(0);
+      expect(next.hue).toBeLessThanOrEqual(360);
+      expect(next.lightness).toBeGreaterThanOrEqual(2);
+      expect(next.lightness).toBeLessThanOrEqual(20);
+    }
   });
 
   it("is deterministic for a given rng", () => {

@@ -71,15 +71,25 @@ export const stageControls: StageControls[] = [
     ],
   },
   {
-    slice: "rasterize",
-    title: "6 · Rasterize",
-    controls: [{ type: "range", key: "opacity", label: "opacity", min: 0.02, max: 1, step: 0.02 }],
+    slice: "background",
+    title: "6 · Background",
+    controls: [
+      { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
+      { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
+    ],
   },
   {
     slice: "post",
     title: "7 · Post",
     controls: [
-      { type: "color", key: "background", label: "background" },
+      {
+        type: "range",
+        key: "lineOpacity",
+        label: "line opacity",
+        min: 0.02,
+        max: 1,
+        step: 0.02,
+      },
       {
         type: "range",
         key: "bloomIntensity",

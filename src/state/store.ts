@@ -6,7 +6,7 @@ import * as seedPoints from "../config/seed-points";
 import * as pathTracing from "../config/path-tracing";
 import * as mask from "../config/mask";
 import * as coloring from "../config/coloring";
-import * as rasterize from "../config/rasterize";
+import * as background from "../config/background";
 import * as post from "../config/post";
 import { seed as defaultSeed } from "../config/seed";
 import { onConfigSliceChanged } from "../config/hmr";
@@ -20,7 +20,7 @@ export function defaultConfig(): Config {
     pathTracing: { ...pathTracing.pathTracing },
     mask: { ...mask.mask },
     coloring: { ...coloring.coloring },
-    rasterize: { ...rasterize.rasterize },
+    background: { ...background.background },
     post: { ...post.post },
   });
 }

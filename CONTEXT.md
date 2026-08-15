@@ -43,8 +43,12 @@ One traced curve: a joined polyline of normalized points with per-vertex widths,
 **Mask**:
 The Stage that rewrites Line width profiles (e.g. radial taper toward image center).
 
+**Background**:
+The Stage that paints the background color (hue + lightness) and composites the colored Lines onto it.
+_Avoid_: rasterize (former stage name)
+
 **Compositor**:
-The step inside Post that renders background and foreground rasters together.
+The alpha-blend of fully-opaque stroked Lines over the background color, done inside Background.
 
 **Intermediates**:
 The named, stored outputs of every Stage in a Pipeline run; inspectable for debugging and reused across reruns.

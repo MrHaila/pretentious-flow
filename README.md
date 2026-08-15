@@ -8,7 +8,7 @@ Generative flow-field line art for deterministic 5K desktop backgrounds. Local-o
 
 ## Pipeline
 
-Seven Stages — Flow Field → Seed Points → Path Tracing → Mask → Coloring → Rasterize → Post — each a pure function; a run produces named Intermediates with downstream-only reruns. Geometry is normalized (`[0,1]²`); pixel dims enter only at Rasterize, so preview and export are the same picture. Config lives in hot-reloading TS modules under `src/config/`.
+Seven Stages — Flow Field → Seed Points → Path Tracing → Mask → Coloring → Background → Post — each a pure function; a run produces named Intermediates with downstream-only reruns. Geometry is normalized (`[0,1]²`); pixel dims enter only at Background/Post, so preview and export are the same picture. Config lives in hot-reloading TS modules under `src/config/`.
 
 ## Commands
 
