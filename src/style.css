@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #101014;
+  color: #ddd;
+  font:
+    13px ui-monospace,
+    Menlo,
+    monospace;
+}
+
+button {
+  font: inherit;
+  background: #22222a;
+  color: #ddd;
+  border: 1px solid #3a3a44;
+  border-radius: 4px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #2c2c36;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}

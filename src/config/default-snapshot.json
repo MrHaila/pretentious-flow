@@ -1,0 +1,49 @@
+{
+  "seed": "first-light",
+  "subSeeds": {
+    "flow": "first-light:flow",
+    "color": "first-light:color",
+    "post": "first-light:post"
+  },
+  "flowField": {
+    "noise": "value",
+    "scale": 3,
+    "bend": 1,
+    "octaves": 2,
+    "persistence": 0.65,
+    "angleOffsetDeg": 0
+  },
+  "seedPoints": {
+    "count": 400
+  },
+  "pathTracing": {
+    "maxWidth": 12
+  },
+  "mask": {
+    "shape": "oval",
+    "size": 0.45,
+    "aspect": 1.15,
+    "falloff": "smoothstep",
+    "softness": 0.5,
+    "endVariance": 0.35,
+    "originCull": 0.97
+  },
+  "coloring": {
+    "hueBase": 210,
+    "hueRange": 120,
+    "mapScale": 2,
+    "saturation": 70,
+    "lightness": 60
+  },
+  "rasterize": {
+    "opacity": 0.7
+  },
+  "post": {
+    "background": "#0a0a10",
+    "bloomIntensity": 0.5,
+    "bloomRadius": 8,
+    "bloomThreshold": 0.58,
+    "toneContrast": 1.25,
+    "tonePivot": 0.5
+  }
+}

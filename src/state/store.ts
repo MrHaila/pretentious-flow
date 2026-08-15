@@ -1,0 +1,66 @@
+import { reactive } from "vue";
+import type { Config } from "../pipeline/schemas";
+import * as flowField from "../config/flow-field";
+import * as seedPoints from "../config/seed-points";
+import * as pathTracing from "../config/path-tracing";
+import * as mask from "../config/mask";
+import * as coloring from "../config/coloring";
+import * as rasterize from "../config/rasterize";
+import * as post from "../config/post";
+import { seed as defaultSeed } from "../config/seed";
+import { onConfigSliceChanged } from "../config/hmr";
+
+export function defaultConfig(): Config {
+  return {
+    seed: defaultSeed,
+    subSeeds: {
+      flow: `${defaultSeed}:flow`,
+      color: `${defaultSeed}:color`,
+      post: `${defaultSeed}:post`,
+    },
+    flowField: { ...flowField.flowField },
+    seedPoints: { ...seedPoints.seedPoints },
+    pathTracing: { ...pathTracing.pathTracing },
+    mask: { ...mask.mask },
+    coloring: { ...coloring.coloring },
+    rasterize: { ...rasterize.rasterize },
+    post: { ...post.post },
+  };
+}
+
+export type SubSeedCategory = "flow" | "color" | "post";
+
+let rerollCounter = 0;
+
+interface AppState {
+  config: Config;
+  /** Snapshot currently loaded in the viewer, if any. */
+  snapshotName: string | null;
+}
+
+export const state = reactive<AppState>({
+  config: defaultConfig(),
+  snapshotName: null,
+});
+
+/** Reroll a category sub-seed → only that category's Stages recompute. */
+export function reroll(category: SubSeedCategory): void {
+  rerollCounter++;
+  state.config = {
+    ...state.config,
+    subSeeds: {
+      ...state.config.subSeeds,
+      [category]: `${state.config.seed}:${category}:${rerollCounter}`,
+    },
+  };
+}
+
+export function loadConfig(config: Config, snapshotName: string | null): void {
+  state.config = config;
+  state.snapshotName = snapshotName;
+}
+
+// Vite HMR on config modules pushes new slice values into the live config.
+onConfigSliceChanged(({ slice, value }) => {
+  state.config = { ...state.config, [slice]: value };
+});

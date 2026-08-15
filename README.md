@@ -1,0 +1,22 @@
+# Pretentious Flow
+
+Generative flow-field line art for deterministic 5K desktop backgrounds. Local-only dev tool.
+
+- **Gallery** (`/#/`): thumbnails of every Snapshot in `snapshots/`, rendered deterministically from each Snapshot's Config.
+- **Viewer** (`/#/view/:name`): 2560×1440 preview of the same picture, per-category reroll (flow / color / post), snapshot save, 5120×2880 PNG export, developer overview of every Pipeline Stage.
+
+## Pipeline
+
+Seven Stages — Flow Field → Seed Points → Path Tracing → Mask → Coloring → Rasterize → Post — each a pure function; a run produces named Intermediates with downstream-only reruns. Geometry is normalized (`[0,1]²`); pixel dims enter only at Rasterize, so preview and export are the same picture. Config lives in hot-reloading TS modules under `src/config/`.
+
+## Commands
+
+```sh
+pnpm install
+pnpm dev          # dev server (auto-seeds snapshots/first-light.json on first run)
+pnpm check        # format + lint + typecheck
+pnpm test         # unit tests (lib + pipeline)
+pnpm test:e2e     # Playwright: gallery, viewer, 5120×2880 PNG export
+```
+
+See `CONTEXT.md` for domain vocabulary and `.scratch/pretentious-flow/spec.md` for the full spec.

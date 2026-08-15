@@ -1,0 +1,54 @@
+# Pretentious Flow
+
+A generative-art app producing deterministic 5K desktop-background images: flow-field line drawings rendered through a pipeline of swappable, hot-reloadable stages.
+
+## Language
+
+**Pipeline**:
+The ordered sequence of Stages that turns a Config into an Image.
+_Avoid_: renderer (that's one stage), graph
+
+**Stage**:
+One discrete, independently swappable step of the Pipeline (e.g. flow field, path tracing, coloring, masking, post-processing).
+_Avoid_: step, pass, effect
+
+**Config**:
+The complete set of values — fixed or randomized — that deterministically determines the Image. Lives in hot-reloading TS modules.
+_Avoid_: settings, params
+
+**Seed**:
+The single value all randomized Config values derive from. One image seed; per-category sub-seeds derived from it.
+_Avoid_: random seed (redundant), nonce
+
+**Snapshot**:
+A saved Config (including its Seed), stored as a JSON file on disk and browsable in the Gallery.
+_Avoid_: preset, bookmark
+
+**Gallery**:
+The landing view rendering thumbnails of all Snapshots.
+
+**Flow Field**:
+A 2D vector field derived from Perlin-like noise; the direction source for path tracing.
+
+**Seed Points**:
+The Stage that produces the set of normalized starting points Path Tracing traces from.
+
+**Path Tracing**:
+Bi-directional tracing of curves through the Flow Field from sampled seed points, producing Lines.
+_Avoid_: ray tracing
+
+**Line**:
+One traced curve: a joined polyline of normalized points with per-vertex widths, seed point, and stable index.
+
+**Mask**:
+The Stage that rewrites Line width profiles (e.g. radial taper toward image center).
+
+**Compositor**:
+The step inside Post that renders background and foreground rasters together.
+
+**Intermediates**:
+The named, stored outputs of every Stage in a Pipeline run; inspectable for debugging and reused across reruns.
+
+**Image**:
+The final raster at a target resolution (5120×2880 for export; 0.5 for preview). The same picture at any scale: geometry is computed in normalized coordinates.
+_Avoid_: canvas (implementation detail)
