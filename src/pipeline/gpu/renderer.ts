@@ -80,13 +80,12 @@ fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
 const COMPOSITE_WGSL = /* wgsl */ `
 ${FS_VERT}
 @group(0) @binding(0) var fgTex: texture_2d<f32>;
-@group(0) @binding(1) var<uniform> params: vec4f; // rgb = bg color, a = lineOpacity
+@group(0) @binding(1) var<uniform> params: vec4f; // rgb = bg color
 
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let fg = textureLoad(fgTex, vec2i(pos.xy), 0);
-  let a = fg.a * params.a;
-  return vec4f(fg.rgb * params.a + params.rgb * (1.0 - a), 1.0);
+  return vec4f(fg.rgb + params.rgb * (1.0 - fg.a), 1.0);
 }
 `;
 
@@ -394,10 +393,7 @@ export class GpuRenderer {
     q.writeBuffer(
       this.params.bg,
       0,
-      new Float32Array([
-        ...hslToRgb(bg.hue, BACKGROUND_SATURATION, bg.lightness),
-        post.lineOpacity,
-      ]),
+      new Float32Array([...hslToRgb(bg.hue, BACKGROUND_SATURATION, bg.lightness), 0]),
     );
     q.writeBuffer(this.params.bright, 0, new Float32Array([post.bloomThreshold, 0, 0, 0]));
     const sigma = post.bloomRadius / 2;

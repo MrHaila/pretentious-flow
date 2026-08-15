@@ -24,11 +24,14 @@ describe("normalizeConfig", () => {
     const config = normalizeConfig(legacy) as unknown as Record<string, Record<string, unknown>>;
     expect(config.rasterize).toBeUndefined();
     expect(config.post.background).toBeUndefined();
-    expect(config.post.lineOpacity).toBe(0.55);
+    expect(config.post.lineOpacity).toBeUndefined();
     expect(config.post.bloomIntensity).toBe(0.5);
     expect(config.background).toEqual({ hue: 230, lightness: 5.5 });
     // bloom/tone keys survive untouched
     expect(config.post.toneContrast).toBe(1.25);
+    // missing glow knobs backfilled
+    expect(config.coloring.widthBoost).toBe(0);
+    expect(config.coloring.turnSharpness).toBe(5);
   });
 
   it("keeps a modern config as-is apart from copying", () => {
@@ -46,7 +49,21 @@ describe("normalizeConfig", () => {
       },
     };
     expect(normalizeConfig(modern).background).toEqual({ hue: 10, lightness: 8 });
-    expect(normalizeConfig(modern).post.lineOpacity).toBe(1);
+    // retired knob stripped, siblings intact
+    const post = normalizeConfig(modern).post as unknown as Record<string, unknown>;
+    expect(post.lineOpacity).toBeUndefined();
+    expect(post.bloomIntensity).toBe(0);
+  });
+
+  it("backfills only missing glow knobs on a glow-era snapshot", () => {
+    const glowEra = {
+      seed: "g",
+      coloring: { hueBase: 10, widthBoost: 40, turnBoost: 30 },
+    };
+    const coloring = normalizeConfig(glowEra).coloring as unknown as Record<string, unknown>;
+    expect(coloring.widthBoost).toBe(40);
+    expect(coloring.turnBoost).toBe(30);
+    expect(coloring.turnSharpness).toBe(5);
   });
 
   it("does not mutate the input", () => {

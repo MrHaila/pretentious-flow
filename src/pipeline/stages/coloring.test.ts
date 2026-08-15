@@ -15,6 +15,7 @@ const cfg = (over: Partial<ColoringConfig> = {}): ColoringConfig => ({
   lightness: 60,
   widthBoost: 0,
   turnBoost: 0,
+  turnSharpness: 1,
   ...over,
 });
 
@@ -85,6 +86,32 @@ describe("coloringStage glow", () => {
     expect(line.glow![2]).toBe(1);
     // vertex 1: width 0.5 + turn 0
     expect(line.glow![1]).toBeCloseTo(0.5, 10);
+  });
+
+  it("turnSharpness amplifies shallow turns into visible glow", () => {
+    // 9° bend: 9/180 = 0.05 raw — invisible at gain 1, half-strength at gain 10
+    const t = Math.tan((Math.PI / 180) * 9);
+    const shallow: Line = {
+      pts: [
+        { x: 0, y: 0 },
+        { x: 0.1, y: 0 },
+        { x: 0.2, y: 0.1 * t },
+      ],
+      widths: [1, 1, 1],
+      seedIdx: 0,
+      index: 0,
+      start: { x: 0, y: 0 },
+    };
+    const flat = coloringStage([shallow], cfg({ turnBoost: 100 }), rng);
+    expect(flat[0].glow![1]).toBeCloseTo(0.05, 5);
+    const gained = coloringStage([shallow], cfg({ turnBoost: 100, turnSharpness: 10 }), rng);
+    expect(gained[0].glow![1]).toBeCloseTo(0.5, 5);
+  });
+
+  it("turnSharpness clamps amplified turns at 1", () => {
+    // 90° turn at gain 20: 0.5 × 20 → 1
+    const [line] = coloringStage([zigzag()], cfg({ turnBoost: 100, turnSharpness: 20 }), rng);
+    expect(line.glow![2]).toBe(1);
   });
 
   it("is deterministic for a given rng", () => {

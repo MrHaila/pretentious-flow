@@ -70,6 +70,7 @@ export const stageControls: StageControls[] = [
       { type: "range", key: "lightness", label: "lightness", min: 30, max: 80, step: 5 },
       { type: "range", key: "widthBoost", label: "width lightness", min: 0, max: 100, step: 5 },
       { type: "range", key: "turnBoost", label: "turn lightness", min: 0, max: 100, step: 5 },
+      { type: "range", key: "turnSharpness", label: "turn sharpness", min: 1, max: 20, step: 1 },
     ],
   },
   {
@@ -84,14 +85,6 @@ export const stageControls: StageControls[] = [
     slice: "post",
     title: "7 Post",
     controls: [
-      {
-        type: "range",
-        key: "lineOpacity",
-        label: "line opacity",
-        min: 0.02,
-        max: 1,
-        step: 0.02,
-      },
       {
         type: "range",
         key: "bloomIntensity",
@@ -128,6 +121,7 @@ export const controlBySlice = (slice: StageSlice): Record<string, unknown> =>
 export const formatValue = (control: ControlDef, v: number): string => {
   if (control.type !== "range") return String(v);
   if (control.key.endsWith("Deg")) return deg(v);
+  if (control.key.endsWith("Sharpness")) return `×${Math.round(v)}`;
   if (control.key === "saturation" || control.key === "lightness" || control.key.endsWith("Boost"))
     return pct(v);
   return control.step < 1 ? f2(v) : String(Math.round(v));

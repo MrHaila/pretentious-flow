@@ -9,6 +9,7 @@ export const coloring: ColoringConfig = {
   lightness: 60,
   widthBoost: 0,
   turnBoost: 0,
+  turnSharpness: 5,
 };
 
 acceptSlice(import.meta.hot, "coloring", (mod) => mod.coloring as ColoringConfig);

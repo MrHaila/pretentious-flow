@@ -36,14 +36,14 @@
       "saturation": 70,
       "lightness": 60,
       "widthBoost": 0,
-      "turnBoost": 0
+      "turnBoost": 0,
+      "turnSharpness": 5
     },
     "background": {
       "hue": 230,
       "lightness": 5.5
     },
     "post": {
-      "lineOpacity": 0.7,
       "bloomIntensity": 0.5,
       "bloomRadius": 8,
       "bloomThreshold": 0.58,

@@ -32,6 +32,7 @@ export interface ColoringConfig {
   lightness: number; // %
   widthBoost: number; // % — glow strength from per-line relative width
   turnBoost: number; // % — glow strength from turn angle vs prev/next segment
+  turnSharpness: number; // × — gain on turn angle; lets shallow bends reach full glow
 }
 
 export interface BackgroundConfig {
@@ -40,7 +41,6 @@ export interface BackgroundConfig {
 }
 
 export interface PostConfig {
-  lineOpacity: number;
   bloomIntensity: number;
   bloomRadius: number; // blur px @full res, 2–20
   bloomThreshold: number;

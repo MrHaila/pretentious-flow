@@ -94,7 +94,7 @@ test("freeze floor + draft latency + commit→full preview during a scripted dra
   await openViewerEditor(page);
   await page.evaluate(() => (window as PfWindow).__inputs.splice(0));
 
-  const slider = page.locator("#post-lineOpacity");
+  const slider = page.locator("#post-bloomIntensity");
   await expect(slider).toBeVisible();
   await slider.scrollIntoViewIfNeeded();
   const box = (await slider.boundingBox())!;

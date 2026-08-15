@@ -8,11 +8,17 @@ import type { ColoringConfig } from "../schemas";
  * - width: vertex width relative to the line's own max width (0 at hairline
  *   tips, 1 at the fat middle)
  * - turn: absolute heading change between the prev and next segment at each
- *   interior vertex (normalized by π; endpoints 0)
+ *   interior vertex (normalized by π, then amplified by the sharpness gain —
+ *   flow lines bend shallowly, so gain ≥ 1 is what makes the effect visible)
  * Both scale with their knob/100 and sum, so each knob alone reaches full
  * boost. Undefined when both knobs are 0 (render treats absent = flat).
  */
-function computeGlow(line: Line, widthBoost: number, turnBoost: number): number[] | undefined {
+function computeGlow(
+  line: Line,
+  widthBoost: number,
+  turnBoost: number,
+  turnSharpness: number,
+): number[] | undefined {
   const n = line.pts.length;
   const w = widthBoost / 100;
   const t = turnBoost / 100;
@@ -27,7 +33,7 @@ function computeGlow(line: Line, widthBoost: number, turnBoost: number): number[
       const a2 = Math.atan2(line.pts[i + 1].y - line.pts[i].y, line.pts[i + 1].x - line.pts[i].x);
       let d = Math.abs(a2 - a1);
       if (d > Math.PI) d = 2 * Math.PI - d;
-      g += t * (d / Math.PI);
+      g += t * Math.min(1, (d / Math.PI) * turnSharpness);
     }
     glow[i] = Math.min(1, g);
   }
@@ -50,7 +56,7 @@ export function coloringStage(lines: Line[], cfg: ColoringConfig, rng: Rng): Lin
     return {
       ...line,
       color: `hsl(${hue} ${cfg.saturation}% ${cfg.lightness}%)`,
-      glow: computeGlow(line, cfg.widthBoost, cfg.turnBoost),
+      glow: computeGlow(line, cfg.widthBoost, cfg.turnBoost, cfg.turnSharpness),
     };
   });
 }
