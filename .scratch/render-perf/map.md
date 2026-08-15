@@ -23,6 +23,7 @@ A set of throwaway spike experiments that prove a workable render Pipeline — n
 - [Prototype: GPU line renderer spike](issues/02-prototype-gpu-lines.md) — proven on `#/spike/gpu-lines` (research branch): gpu 9.4 ms @5K, diff vs Canvas2D mean 0.064 / 0.10% pixels >1; WGSL alignment + pass y-flip + headless webgpu-readback gotchas recorded.
 - [Prototype: GPU post pipeline spike](issues/03-prototype-gpu-post.md) — full GPU pipeline (lines + bg + bloom + tone) warm 12.8 ms vs Canvas2D ~212 ms; diff mean 0.069 / 0.63% >1. Recipe + gotchas (shader-compile first-submit cost, per-pass uniform buffers) in ticket.
 - [Prototype: non-blocking scheduling spike](issues/04-prototype-nonblocking-scheduling.md) — Worker owns persistent device + pipelines + geometry cache; drafts coalesced one-in-flight during drag, full render on commit; input gap 37 ms vs today's 229 ms; commit→preview 5–10 ms; 5K export fully in worker. transferToImageBitmap on webgpu-context works.
+- [Grilling: acceptance criteria](issues/05-grilling-acceptance-criteria.md) — locked: input-gap ≤80 ms, draft ≤50 ms p95, commit ≤100 ms, referee mean ≤0.2/1% >1 on 3 snapshots, export ≤1 s, run-once assertion, no Canvas2D fallback, manual `pnpm test:render` gate.
 
 ## Not yet specified
 
