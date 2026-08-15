@@ -9,23 +9,27 @@ The ordered sequence of Stages that turns a Config into an Image.
 _Avoid_: renderer (that's one stage), graph
 
 **Stage**:
-One discrete, independently swappable step of the Pipeline (e.g. flow field, path tracing, coloring, masking, post-processing).
+One discrete, independently swappable step of the Pipeline (e.g. flow field, path tracing, coloring, masking, background, post-processing).
 _Avoid_: step, pass, effect
 
 **Config**:
-The complete set of values — fixed or randomized — that deterministically determines the Image. Lives in hot-reloading TS modules.
+The complete set of values — fixed or randomized — that deterministically determines the Image. Lives in hot-reloading TS modules; editable in the Stage Editor.
 _Avoid_: settings, params
 
 **Seed**:
-The single value all randomized Config values derive from. One image seed; per-category sub-seeds derived from it.
+The single value all randomized Config values derive from. One image seed; per-category sub-seeds derived from it. A Snapshot's name is its Seed.
 _Avoid_: random seed (redundant), nonce
 
 **Snapshot**:
-A saved Config (including its Seed), stored as a JSON file on disk and browsable in the Gallery.
+A saved Config (including its Seed), stored as a JSON file on disk and browsable in the Gallery. Renaming a Snapshot renames its Seed.
 _Avoid_: preset, bookmark
 
 **Gallery**:
 The landing view rendering thumbnails of all Snapshots.
+
+**Stage Editor**:
+The fullscreen editing view: one row per Stage — preview pane plus config controls and a randomize button — over a shared zoom/pan viewport (true 1:1 pixel mode).
+_Avoid_: dev menu (former name)
 
 **Flow Field**:
 A 2D vector field derived from Perlin-like noise; the direction source for path tracing.
@@ -41,7 +45,8 @@ _Avoid_: ray tracing
 One traced curve: a joined polyline of normalized points with per-vertex widths, seed point, and stable index.
 
 **Mask**:
-The Stage that rewrites Line width profiles (e.g. radial taper toward image center).
+The Stage that terminates Lines near the image edges (per-line thresholds, origin culling). Never thins widths.
+_Avoid_: thinking of it as a width multiplier
 
 **Background**:
 The Stage that paints the background color (hue + lightness) and composites the colored Lines onto it.
