@@ -20,6 +20,7 @@ A set of throwaway spike experiments that prove a workable render Pipeline — n
 <!-- one line per closed ticket -->
 
 - [Research: GPU line rendering techniques](issues/01-research-gpu-line-rendering.md) — spike on instanced per-segment capsule quads + SDF analytic coverage in a Worker OffscreenCanvas (WebGPU), present once, encode via convertToBlob.
+- [Prototype: GPU line renderer spike](issues/02-prototype-gpu-lines.md) — proven on `#/spike/gpu-lines` (research branch): gpu 9.4 ms @5K, diff vs Canvas2D mean 0.064 / 0.10% pixels >1; WGSL alignment + pass y-flip + headless webgpu-readback gotchas recorded.
 
 ## Not yet specified
 
