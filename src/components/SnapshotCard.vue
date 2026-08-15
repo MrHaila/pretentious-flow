@@ -84,6 +84,7 @@ figcaption {
   gap: 6px;
 }
 
+/* Snapshot names are Seeds — keep exact source casing (no text-transform) */
 .name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -92,10 +93,10 @@ figcaption {
 
 button {
   padding: 1px 6px;
+  letter-spacing: 0;
 }
 
 input {
-  font: inherit;
   background: #22222a;
   color: #ddd;
   border: 1px solid #4a7a9e;

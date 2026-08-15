@@ -31,7 +31,10 @@ defineProps<{ title: string; text: string; overlay?: boolean }>();
 
 h2 {
   margin: 0 0 8px;
+  font-weight: normal; /* single-weight font; emphasis via caps */
   color: #e77;
+  text-transform: uppercase;
+  letter-spacing: var(--track-wide);
 }
 
 p {

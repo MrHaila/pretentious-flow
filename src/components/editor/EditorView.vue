@@ -134,12 +134,14 @@ const rows = computed(() => {
 
 .title {
   color: #8bf;
-  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--track-wide);
 }
 
 .hint {
   color: #666;
-  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: var(--track-tight);
 }
 
 .spacer {

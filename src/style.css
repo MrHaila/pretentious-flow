@@ -1,5 +1,23 @@
+@font-face {
+  font-family: "Departure Mono";
+  src:
+    url("/fonts/DepartureMono-Regular.woff2") format("woff2"),
+    url("/fonts/DepartureMono-Regular.woff") format("woff");
+  font-feature-settings: "locl";
+}
+
 :root {
   color-scheme: dark;
+  /* Departure Mono renders pixel-perfect at multiples of 11px */
+  font-size: 11px;
+  font-family: "Departure Mono", monospace;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* caps-chrome tracking tokens: wide for headers/buttons, tight for labels/hints */
+  --track-wide: 0.06em;
+  --track-tight: 0.04em;
 }
 
 * {
@@ -10,10 +28,7 @@ body {
   margin: 0;
   background: #101014;
   color: #ddd;
-  font:
-    13px ui-monospace,
-    Menlo,
-    monospace;
+  line-height: 1.45;
 }
 
 button {
@@ -24,6 +39,8 @@ button {
   border-radius: 4px;
   padding: 6px 12px;
   cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: var(--track-wide);
 }
 
 button:hover {
@@ -33,4 +50,9 @@ button:hover {
 button:disabled {
   opacity: 0.5;
   cursor: wait;
+}
+
+input,
+select {
+  font: inherit;
 }

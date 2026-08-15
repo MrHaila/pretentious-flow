@@ -84,6 +84,15 @@ function onRenamed(index: number, newName: string): void {
   padding: 24px;
 }
 
+h1 {
+  margin: 0 0 16px;
+  font-size: 2em; /* 22px — 2× the font's 11px native grid */
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: var(--track-wide);
+  color: #8bf;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));

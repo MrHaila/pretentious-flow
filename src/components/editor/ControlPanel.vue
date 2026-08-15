@@ -97,16 +97,19 @@ function randomize(): void {
 }
 
 h2 {
-  font-size: 13px;
   margin: 0;
+  font-size: 1.5em; /* 16.5px — the reference site's own mid-size text step */
+  font-weight: normal; /* single-weight font; emphasis via caps + size */
   color: #8bf;
-  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--track-wide);
 }
 
 .hint {
   margin: 8px 0 0;
   color: #555;
-  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: var(--track-tight);
 }
 
 .row {
@@ -119,6 +122,8 @@ h2 {
 .row label {
   flex: 1;
   color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: var(--track-tight);
 }
 
 .row output {
@@ -133,7 +138,6 @@ h2 {
 
 .row select,
 .row input[type="color"] {
-  font: inherit;
   background: #22222a;
   color: #ddd;
   border: 1px solid #3a3a44;

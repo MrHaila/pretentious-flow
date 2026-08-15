@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
       <button data-testid="back" @click="router.push('/')">← Gallery</button>
       <span class="title">
         {{ state.snapshotName ?? state.config.seed }}
-        <small v-if="savedAs">saved as {{ savedAs }}</small>
+        <small v-if="savedAs"><span class="saved-label">saved as</span> {{ savedAs }}</small>
       </span>
       <span class="spacer" />
       <button data-testid="reroll-flow" @click="reroll('flow')">reroll flow</button>
@@ -214,6 +214,12 @@ onBeforeUnmount(() => {
 .title small {
   color: #7a7;
   margin-left: 8px;
+}
+
+/* display-only label; the Snapshot name beside it keeps its exact Seed casing */
+.saved-label {
+  text-transform: uppercase;
+  letter-spacing: var(--track-tight);
 }
 
 .spacer {

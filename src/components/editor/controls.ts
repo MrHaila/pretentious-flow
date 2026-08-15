@@ -19,7 +19,7 @@ const f2 = (v: number): string => v.toFixed(2);
 export const stageControls: StageControls[] = [
   {
     slice: "flowField",
-    title: "1 · Flow Field",
+    title: "1 Flow Field",
     controls: [
       { type: "select", key: "noise", label: "noise type", options: ["value", "perlin"] },
       { type: "range", key: "scale", label: "scale", min: 2, max: 5, step: 0.1 },
@@ -31,19 +31,19 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "seedPoints",
-    title: "2 · Seed Points",
+    title: "2 Seed Points",
     controls: [{ type: "range", key: "count", label: "count", min: 50, max: 800, step: 10 }],
   },
   {
     slice: "pathTracing",
-    title: "3 · Path Tracing",
+    title: "3 Path Tracing",
     controls: [
       { type: "range", key: "maxWidth", label: "max width @5K", min: 8, max: 20, step: 0.5 },
     ],
   },
   {
     slice: "mask",
-    title: "4 · Mask",
+    title: "4 Mask",
     controls: [
       { type: "select", key: "shape", label: "shape", options: ["oval", "circle"] },
       { type: "range", key: "size", label: "size", min: 0.2, max: 1.5, step: 0.05 },
@@ -61,7 +61,7 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "coloring",
-    title: "5 · Coloring",
+    title: "5 Coloring",
     controls: [
       { type: "range", key: "hueBase", label: "hue base", min: 0, max: 360, step: 5 },
       { type: "range", key: "hueRange", label: "hue range", min: 10, max: 360, step: 10 },
@@ -72,7 +72,7 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "background",
-    title: "6 · Background",
+    title: "6 Background",
     controls: [
       { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
       { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
@@ -80,7 +80,7 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "post",
-    title: "7 · Post",
+    title: "7 Post",
     controls: [
       {
         type: "range",
