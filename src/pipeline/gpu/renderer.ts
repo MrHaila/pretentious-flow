@@ -1,0 +1,587 @@
+// Persistent WebGPU renderer: device + pipelines created once, reused per
+// render (wayfinder decisions .scratch/render-perf/issues/06-grilling-integration-plan.md).
+// Renders lines→composite→bloom→tone. Outputs are OffscreenCanvases (display,
+// transferred as ImageBitmaps by the worker) or a COPY_SRC texture
+// (deterministic CPU readback for PNG export).
+
+import type { Line } from "../../lib/types";
+import type { Dims, PostConfig } from "../schemas";
+import type { RenderOutput, RenderStats } from "./protocol";
+
+export interface RenderRequest {
+  lines: Line[];
+  bg: { hue: number; lightness: number };
+  post: PostConfig;
+  target: Dims;
+}
+
+/** Background saturation is fixed; hue + lightness are the knobs. */
+const BACKGROUND_SATURATION = 30;
+
+/** hsl(h s% l%) → 0–1 rgb. */
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const sat = s / 100;
+  const lig = l / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sat * Math.min(lig, 1 - lig);
+  const f = (n: number) => lig - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0), f(8), f(4)];
+}
+
+function parseColor(color: string | undefined): [number, number, number] {
+  const m = color?.match(/^hsl\(([-\d.]+)\s+([-\d.]+)%\s+([-\d.]+)%\)$/);
+  if (!m) return [1, 1, 1];
+  return hslToRgb(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]));
+}
+
+const LINE_WGSL = /* wgsl */ `
+struct Instance {
+  p0: vec2f, p1: vec2f, r0: f32, r1: f32, color: vec4f,
+};
+@group(0) @binding(0) var<storage, read> instances: array<Instance>;
+@group(0) @binding(1) var<uniform> dims: vec2f;
+
+struct VsOut {
+  @builtin(position) pos: vec4f,
+  @location(0) px: vec2f,
+  @location(1) p0: vec2f,
+  @location(2) p1: vec2f,
+  @location(3) rr: vec2f,
+  @location(4) color: vec4f,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
+  let inst = instances[ii];
+  let seg = inst.p1 - inst.p0;
+  let dir = normalize(select(vec2f(1.0, 0.0), seg, length(seg) > 0.0));
+  let nrm = vec2f(-dir.y, dir.x);
+  let rmax = max(inst.r0, inst.r1) + 1.5;
+  let corners = array<vec2f, 4>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(1.0, 1.0));
+  let c = corners[vi];
+  let center = select(inst.p0, inst.p1, c.x > 0.0);
+  let px = center + dir * c.x * rmax + nrm * c.y * rmax;
+  var out: VsOut;
+  let ndc = (px / dims) * 2.0 - vec2f(1.0, 1.0);
+  out.pos = vec4f(ndc.x, -ndc.y, 0.0, 1.0);
+  out.px = px;
+  out.p0 = inst.p0;
+  out.p1 = inst.p1;
+  out.rr = vec2f(inst.r0, inst.r1);
+  out.color = inst.color;
+  return out;
+}
+
+@fragment
+fn fs(in: VsOut) -> @location(0) vec4f {
+  let ba = in.p1 - in.p0;
+  let l2 = max(dot(ba, ba), 1e-9);
+  let t = clamp(dot(in.px - in.p0, ba) / l2, 0.0, 1.0);
+  let d = distance(in.px, in.p0 + ba * t) - mix(in.rr.x, in.rr.y, t);
+  let cov = clamp(0.5 - d, 0.0, 1.0);
+  return vec4f(in.color.rgb * cov, cov);
+}
+`;
+
+const FS_VERT = /* wgsl */ `
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+  let corners = array<vec2f, 3>(vec2f(-1.0, -3.0), vec2f(3.0, 1.0), vec2f(-1.0, 1.0));
+  let c = corners[vi];
+  return vec4f(c, 0.0, 1.0);
+}
+`;
+
+const COMPOSITE_WGSL = /* wgsl */ `
+${FS_VERT}
+@group(0) @binding(0) var fgTex: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> params: vec4f; // rgb = bg color, a = lineOpacity
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let fg = textureLoad(fgTex, vec2i(pos.xy), 0);
+  let a = fg.a * params.a;
+  return vec4f(fg.rgb * params.a + params.rgb * (1.0 - a), 1.0);
+}
+`;
+
+const BRIGHT_WGSL = /* wgsl */ `
+${FS_VERT}
+@group(0) @binding(0) var samp: sampler;
+@group(0) @binding(1) var compTex: texture_2d<f32>;
+@group(0) @binding(2) var<uniform> params: vec2f; // x = threshold
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let uv = (pos.xy + vec2f(0.5)) / vec2f(textureDimensions(compTex));
+  let c = textureSampleLevel(compTex, samp, uv, 0.0).rgb;
+  let l = dot(c, vec3f(0.3, 0.59, 0.11));
+  let k = select(0.0, 1.0, l > params.x);
+  return vec4f(c * k, 1.0);
+}
+`;
+
+const BLUR_WGSL = /* wgsl */ `
+${FS_VERT}
+@group(0) @binding(0) var samp: sampler;
+@group(0) @binding(1) var srcTex: texture_2d<f32>;
+@group(0) @binding(2) var<uniform> params: vec4f; // x = sigma (px), y/z = dir
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let dims = vec2f(textureDimensions(srcTex));
+  let uv = (pos.xy + vec2f(0.5)) / dims;
+  let dir = vec2f(params.y, params.z) / dims;
+  let sigma = max(params.x, 0.5);
+  let radius = i32(ceil(sigma * 3.0));
+  var sum = vec3f(0.0);
+  var wsum = 0.0;
+  for (var i = -radius; i <= radius; i++) {
+    let fi = f32(i);
+    let w = exp(-(fi * fi) / (2.0 * sigma * sigma));
+    sum += textureSampleLevel(srcTex, samp, uv + dir * fi, 0.0).rgb * w;
+    wsum += w;
+  }
+  return vec4f(sum / wsum, 1.0);
+}
+`;
+
+const FINAL_WGSL = /* wgsl */ `
+${FS_VERT}
+@group(0) @binding(0) var samp: sampler;
+@group(0) @binding(1) var compTex: texture_2d<f32>;
+@group(0) @binding(2) var bloomTex: texture_2d<f32>;
+@group(0) @binding(3) var<uniform> params: vec4f; // x = intensity, y = contrast, z = pivot
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let comp = textureLoad(compTex, vec2i(pos.xy), 0).rgb;
+  let uv = pos.xy / vec2f(textureDimensions(bloomTex) * vec2u(2u));
+  let bloom = textureSampleLevel(bloomTex, samp, uv, 0.0).rgb;
+  let rgb = clamp(comp + bloom * params.x, vec3f(0.0), vec3f(1.0));
+  let toned = clamp(vec3f(params.z) + (rgb - vec3f(params.z)) * params.y, vec3f(0.0), vec3f(1.0));
+  return vec4f(toned, 1.0);
+}
+`;
+
+const STRIDE_FLOATS = 12;
+
+function buildInstances(lines: Line[], target: Dims): { data: Float32Array; count: number } {
+  const scale = target.width / 5120;
+  const colors = lines.map((l) => parseColor(l.color));
+  let count = 0;
+  for (const line of lines) {
+    for (let i = 0; i < line.pts.length - 1; i++) {
+      if (((line.widths[i] + line.widths[i + 1]) / 2) * scale > 0.05) count++;
+    }
+  }
+  const data = new Float32Array(count * STRIDE_FLOATS);
+  let o = 0;
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    const [cr, cg, cb] = colors[li];
+    for (let i = 0; i < line.pts.length - 1; i++) {
+      const avg = ((line.widths[i] + line.widths[i + 1]) / 2) * scale;
+      if (avg <= 0.05) continue;
+      const b = o * STRIDE_FLOATS;
+      data[b] = line.pts[i].x * target.width;
+      data[b + 1] = line.pts[i].y * target.height;
+      data[b + 2] = line.pts[i + 1].x * target.width;
+      data[b + 3] = line.pts[i + 1].y * target.height;
+      data[b + 4] = avg / 2;
+      data[b + 5] = avg / 2;
+      data[b + 8] = cr;
+      data[b + 9] = cg;
+      data[b + 10] = cb;
+      data[b + 11] = 1;
+      o++;
+    }
+  }
+  return { data, count };
+}
+
+/** Per-dims working set: scratch textures + output canvases, reused across renders. */
+interface DimsSlot {
+  fg: GPUTexture;
+  comp: GPUTexture;
+  bright: GPUTexture;
+  blurA: GPUTexture;
+  blurB: GPUTexture;
+  imageCanvas: OffscreenCanvas;
+  imageCtx: GPUCanvasContext;
+  bgCanvas: OffscreenCanvas;
+  bgCtx: GPUCanvasContext;
+}
+
+const MAX_SLOTS = 3;
+
+export interface CanvasRenderResult {
+  image: OffscreenCanvas;
+  /** Present when the caller asked for the Background intermediate. */
+  background: OffscreenCanvas | null;
+  stats: RenderStats;
+  /** Resolves to GPU-side ms once the submitted work completes. */
+  done: Promise<number>;
+}
+
+export class GpuRenderer {
+  readonly device: GPUDevice;
+  private lostFlag = false;
+  private readonly format: GPUTextureFormat;
+  private readonly sampler: GPUSampler;
+  private readonly pipelines: {
+    line: GPURenderPipeline;
+    comp: GPURenderPipeline;
+    bright: GPURenderPipeline;
+    blur: GPURenderPipeline;
+    finalRgba: GPURenderPipeline;
+    finalCanvas: GPURenderPipeline;
+  };
+  /** Grow-only instance upload buffer. */
+  private instanceBuffer: GPUBuffer | null = null;
+  private instanceCapacity = 0;
+  /** One param buffer per pass — one buffer cannot be re-written across passes in a single submit. */
+  private readonly params: Record<
+    "dims" | "bg" | "bright" | "blurH" | "blurV" | "final",
+    GPUBuffer
+  >;
+  private readonly slots = new Map<string, DimsSlot>();
+
+  private constructor(
+    device: GPUDevice,
+    format: GPUTextureFormat,
+    onLost: (reason: string) => void,
+  ) {
+    this.device = device;
+    this.format = format;
+    device.addEventListener("uncapturederror", (e) =>
+      console.error("[gpu] WebGPU error:", (e as GPUUncapturedErrorEvent).error),
+    );
+    void device.lost.then((info) => {
+      this.lostFlag = true;
+      onLost(info.reason || "device lost");
+    });
+
+    const lineModule = device.createShaderModule({ code: LINE_WGSL });
+    const compModule = device.createShaderModule({ code: COMPOSITE_WGSL });
+    const brightModule = device.createShaderModule({ code: BRIGHT_WGSL });
+    const blurModule = device.createShaderModule({ code: BLUR_WGSL });
+    const finalModule = device.createShaderModule({ code: FINAL_WGSL });
+
+    const line = device.createRenderPipeline({
+      layout: "auto",
+      vertex: { module: lineModule, entryPoint: "vs" },
+      fragment: {
+        module: lineModule,
+        entryPoint: "fs",
+        targets: [
+          {
+            format: "rgba8unorm",
+            blend: {
+              color: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
+              alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
+            },
+          },
+        ],
+      },
+      primitive: { topology: "triangle-strip" },
+    });
+    const mkFs = (module: GPUShaderModule, format: GPUTextureFormat) =>
+      device.createRenderPipeline({
+        layout: "auto",
+        vertex: { module, entryPoint: "vs" },
+        fragment: { module, entryPoint: "fs", targets: [{ format }] },
+        primitive: { topology: "triangle-list" },
+      });
+
+    this.sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+    this.pipelines = {
+      line,
+      comp: mkFs(compModule, "rgba8unorm"),
+      bright: mkFs(brightModule, "rgba8unorm"),
+      blur: mkFs(blurModule, "rgba8unorm"),
+      finalRgba: mkFs(finalModule, "rgba8unorm"),
+      finalCanvas: mkFs(finalModule, format),
+    };
+    const paramBuf = () =>
+      device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.params = {
+      dims: paramBuf(),
+      bg: paramBuf(),
+      bright: paramBuf(),
+      blurH: paramBuf(),
+      blurV: paramBuf(),
+      final: paramBuf(),
+    };
+  }
+
+  static async create(onLost: (reason: string) => void): Promise<GpuRenderer> {
+    if (!navigator.gpu) throw new Error("WebGPU unavailable");
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    if (!adapter) throw new Error("no GPU adapter");
+    const device = await adapter.requestDevice();
+    return new GpuRenderer(device, navigator.gpu.getPreferredCanvasFormat(), onLost);
+  }
+
+  get lost(): boolean {
+    return this.lostFlag;
+  }
+
+  private slot(target: Dims): DimsSlot {
+    const keyStr = `${target.width}x${target.height}`;
+    const existing = this.slots.get(keyStr);
+    if (existing) return existing;
+    if (this.slots.size >= MAX_SLOTS) {
+      // evict the oldest entry (Map iterates in insertion order)
+      const oldest = this.slots.keys().next();
+      if (!oldest.done) {
+        this.destroySlot(this.slots.get(oldest.value)!);
+        this.slots.delete(oldest.value);
+      }
+    }
+    const mkTex = (w: number, h: number) =>
+      this.device.createTexture({
+        size: [w, h],
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
+      });
+    const bw = Math.max(1, Math.round(target.width / 2));
+    const bh = Math.max(1, Math.round(target.height / 2));
+    const mkCanvas = (): { canvas: OffscreenCanvas; ctx: GPUCanvasContext } => {
+      const canvas = new OffscreenCanvas(target.width, target.height);
+      const ctx = canvas.getContext("webgpu") as GPUCanvasContext | null;
+      if (!ctx) throw new Error("no webgpu context on OffscreenCanvas");
+      ctx.configure({ device: this.device, format: this.format, alphaMode: "opaque" });
+      return { canvas, ctx };
+    };
+    const image = mkCanvas();
+    const bg = mkCanvas();
+    const slot: DimsSlot = {
+      fg: mkTex(target.width, target.height),
+      comp: mkTex(target.width, target.height),
+      bright: mkTex(bw, bh),
+      blurA: mkTex(bw, bh),
+      blurB: mkTex(bw, bh),
+      imageCanvas: image.canvas,
+      imageCtx: image.ctx,
+      bgCanvas: bg.canvas,
+      bgCtx: bg.ctx,
+    };
+    this.slots.set(keyStr, slot);
+    return slot;
+  }
+
+  private destroySlot(slot: DimsSlot): void {
+    slot.fg.destroy();
+    slot.comp.destroy();
+    slot.bright.destroy();
+    slot.blurA.destroy();
+    slot.blurB.destroy();
+  }
+
+  private ensureInstanceCapacity(byteLength: number): GPUBuffer {
+    if (!this.instanceBuffer || this.instanceCapacity < byteLength) {
+      this.instanceBuffer?.destroy();
+      this.instanceCapacity = Math.max(byteLength, 1 << 16);
+      this.instanceBuffer = this.device.createBuffer({
+        size: this.instanceCapacity,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      });
+    }
+    return this.instanceBuffer;
+  }
+
+  private writeParams(req: RenderRequest): void {
+    const { bg, post, target } = req;
+    const q = this.device.queue;
+    q.writeBuffer(this.params.dims, 0, new Float32Array([target.width, target.height, 0, 0]));
+    q.writeBuffer(
+      this.params.bg,
+      0,
+      new Float32Array([
+        ...hslToRgb(bg.hue, BACKGROUND_SATURATION, bg.lightness),
+        post.lineOpacity,
+      ]),
+    );
+    q.writeBuffer(this.params.bright, 0, new Float32Array([post.bloomThreshold, 0, 0, 0]));
+    const sigma = post.bloomRadius / 2;
+    q.writeBuffer(this.params.blurH, 0, new Float32Array([sigma, 1, 0, 0]));
+    q.writeBuffer(this.params.blurV, 0, new Float32Array([sigma, 0, 1, 0]));
+    q.writeBuffer(
+      this.params.final,
+      0,
+      new Float32Array([post.bloomIntensity, post.toneContrast, post.tonePivot, 0]),
+    );
+  }
+
+  /**
+   * Encode + submit the shared pass chain: lines → composite (→ optional extra
+   * composite copy for the Background intermediate) → bright → blur → final.
+   */
+  private submit(
+    req: RenderRequest,
+    slot: DimsSlot,
+    count: number,
+    finalView: GPUTextureView,
+    finalPipeline: GPURenderPipeline,
+    bgView: GPUTextureView | null,
+  ): { stats: RenderStats; done: Promise<number> } {
+    const device = this.device;
+    const t0 = performance.now();
+
+    this.writeParams(req);
+    const bind = (pipeline: GPURenderPipeline, entries: Record<number, GPUBindingResource>) =>
+      device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: Object.entries(entries).map(([k, resource]) => ({ binding: Number(k), resource })),
+      });
+    const lineBind = bind(this.pipelines.line, {
+      0: { buffer: this.instanceBuffer! },
+      1: { buffer: this.params.dims },
+    });
+    const compBind = bind(this.pipelines.comp, {
+      0: slot.fg.createView(),
+      1: { buffer: this.params.bg },
+    });
+    const brightBind = bind(this.pipelines.bright, {
+      0: this.sampler,
+      1: slot.comp.createView(),
+      2: { buffer: this.params.bright },
+    });
+    const blurHBind = bind(this.pipelines.blur, {
+      0: this.sampler,
+      1: slot.bright.createView(),
+      2: { buffer: this.params.blurH },
+    });
+    const blurVBind = bind(this.pipelines.blur, {
+      0: this.sampler,
+      1: slot.blurA.createView(),
+      2: { buffer: this.params.blurV },
+    });
+    const finalBind = bind(finalPipeline, {
+      0: this.sampler,
+      1: slot.comp.createView(),
+      2: slot.blurB.createView(),
+      3: { buffer: this.params.final },
+    });
+
+    const t1 = performance.now();
+    const enc = device.createCommandEncoder();
+    // [view, pipeline, bindGroup, vertexCount, clearAlpha]
+    const passes: Array<[GPUTextureView, GPURenderPipeline, GPUBindGroup | null, number, number]> =
+      [
+        [slot.fg.createView(), this.pipelines.line, lineBind, 0, 0],
+        [slot.comp.createView(), this.pipelines.comp, compBind, 3, 1],
+      ];
+    if (bgView) passes.push([bgView, this.pipelines.comp, compBind, 3, 1]);
+    passes.push(
+      [slot.bright.createView(), this.pipelines.bright, brightBind, 3, 1],
+      [slot.blurA.createView(), this.pipelines.blur, blurHBind, 3, 1],
+      [slot.blurB.createView(), this.pipelines.blur, blurVBind, 3, 1],
+      [finalView, finalPipeline, finalBind, 3, 1],
+    );
+    for (const [view, pipeline, bindGroup, vertexCount, clearAlpha] of passes) {
+      const pass = enc.beginRenderPass({
+        colorAttachments: [
+          {
+            view,
+            loadOp: "clear",
+            storeOp: "store",
+            clearValue: { r: 0, g: 0, b: 0, a: clearAlpha },
+          },
+        ],
+      });
+      pass.setPipeline(pipeline);
+      if (bindGroup) pass.setBindGroup(0, bindGroup);
+      pass.draw(vertexCount === 0 ? 4 : vertexCount, vertexCount === 0 ? count : 1, 0, 0);
+      pass.end();
+    }
+    device.queue.submit([enc.finish()]);
+    const t2 = performance.now();
+    const done = device.queue
+      .onSubmittedWorkDone()
+      .then(() => performance.now() - t2)
+      .catch(() => -1);
+    return { stats: { instances: count, cpuMs: t1 - t0, submitMs: t2 - t1, gpuMs: -1 }, done };
+  }
+
+  /** Render the Image (and optionally the Background composite) to output canvases. */
+  renderToCanvases(req: RenderRequest, outputs: RenderOutput[]): CanvasRenderResult {
+    if (this.lostFlag) throw new Error("GPU device lost");
+    const target = req.target;
+    const slot = this.slot(target);
+    const { data, count } = buildInstances(req.lines, target);
+    this.device.queue.writeBuffer(this.ensureInstanceCapacity(data.byteLength), 0, data);
+    const wantBg = outputs.includes("background");
+    // resize (no-op when unchanged) then fetch this render's canvas texture
+    slot.imageCanvas.width = target.width;
+    slot.imageCanvas.height = target.height;
+    slot.bgCanvas.width = target.width;
+    slot.bgCanvas.height = target.height;
+    const { stats, done } = this.submit(
+      req,
+      slot,
+      count,
+      slot.imageCtx.getCurrentTexture().createView(),
+      this.pipelines.finalCanvas,
+      wantBg ? slot.bgCtx.getCurrentTexture().createView() : null,
+    );
+    return { image: slot.imageCanvas, background: wantBg ? slot.bgCanvas : null, stats, done };
+  }
+
+  /** Render the Image into a COPY_SRC texture for deterministic CPU readback. */
+  renderToTexture(req: RenderRequest): {
+    texture: GPUTexture;
+    stats: RenderStats;
+    done: Promise<number>;
+  } {
+    if (this.lostFlag) throw new Error("GPU device lost");
+    const target = req.target;
+    const slot = this.slot(target);
+    const { data, count } = buildInstances(req.lines, target);
+    this.device.queue.writeBuffer(this.ensureInstanceCapacity(data.byteLength), 0, data);
+    const texture = this.device.createTexture({
+      size: [target.width, target.height],
+      format: "rgba8unorm",
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    });
+    const { stats, done } = this.submit(
+      req,
+      slot,
+      count,
+      texture.createView(),
+      this.pipelines.finalRgba,
+      null,
+    );
+    return { texture, stats, done };
+  }
+
+  /** Deterministic CPU readback of a texture-mode render. Resolves to RGBA bytes. */
+  async readPixels(texture: GPUTexture, target: Dims): Promise<Uint8Array> {
+    const device = this.device;
+    const bytesPerRow = Math.ceil((target.width * 4) / 256) * 256;
+    const buf = device.createBuffer({
+      size: bytesPerRow * target.height,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    const enc = device.createCommandEncoder();
+    enc.copyTextureToBuffer(
+      { texture },
+      { buffer: buf, bytesPerRow, rowsPerImage: target.height },
+      [target.width, target.height],
+    );
+    device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const mapped = new Uint8Array(buf.getMappedRange());
+    const out = new Uint8Array(target.width * target.height * 4);
+    for (let y = 0; y < target.height; y++) {
+      out.set(
+        mapped.subarray(y * bytesPerRow, y * bytesPerRow + target.width * 4),
+        y * target.width * 4,
+      );
+    }
+    buf.unmap();
+    buf.destroy();
+    return out;
+  }
+}
