@@ -18,6 +18,7 @@ pnpm dev          # dev server (auto-seeds snapshots/first-light.json on first r
 pnpm check        # format + lint + typecheck
 pnpm test         # unit tests (lib + pipeline + editor)
 pnpm test:e2e     # Playwright, installed Chrome (~3s): gallery, viewer, 5120×2880 PNG export, rename
+pnpm test:render  # manual pre-release perf gate (headed Chrome): freeze floor, draft/commit latency, export ceiling, run-once assertion
 ```
 
 See `CONTEXT.md` for domain vocabulary and `.scratch/pretentious-flow/spec.md` for the full spec.

@@ -232,6 +232,8 @@ export class GpuRenderer {
   private readonly pipelines: {
     line: GPURenderPipeline;
     comp: GPURenderPipeline;
+    /** composite variant targeting the canvas format (Background output canvas). */
+    compCanvas: GPURenderPipeline;
     bright: GPURenderPipeline;
     blur: GPURenderPipeline;
     finalRgba: GPURenderPipeline;
@@ -298,6 +300,7 @@ export class GpuRenderer {
     this.pipelines = {
       line,
       comp: mkFs(compModule, "rgba8unorm"),
+      compCanvas: mkFs(compModule, format),
       bright: mkFs(brightModule, "rgba8unorm"),
       blur: mkFs(blurModule, "rgba8unorm"),
       finalRgba: mkFs(finalModule, "rgba8unorm"),
@@ -443,6 +446,10 @@ export class GpuRenderer {
       0: slot.fg.createView(),
       1: { buffer: this.params.bg },
     });
+    const compCanvasBind = bind(this.pipelines.compCanvas, {
+      0: slot.fg.createView(),
+      1: { buffer: this.params.bg },
+    });
     const brightBind = bind(this.pipelines.bright, {
       0: this.sampler,
       1: slot.comp.createView(),
@@ -473,7 +480,7 @@ export class GpuRenderer {
         [slot.fg.createView(), this.pipelines.line, lineBind, 0, 0],
         [slot.comp.createView(), this.pipelines.comp, compBind, 3, 1],
       ];
-    if (bgView) passes.push([bgView, this.pipelines.comp, compBind, 3, 1]);
+    if (bgView) passes.push([bgView, this.pipelines.compCanvas, compCanvasBind, 3, 1]);
     passes.push(
       [slot.bright.createView(), this.pipelines.bright, brightBind, 3, 1],
       [slot.blurA.createView(), this.pipelines.blur, blurHBind, 3, 1],

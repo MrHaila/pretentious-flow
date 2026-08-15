@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { drawFieldArrows, drawLines, drawSeedPoints } from "../../pipeline/inspect";
+import { computed, type ComputedRef } from "vue";
+import {
+  drawFieldArrows,
+  drawLines as drawLinesFn,
+  drawSeedPoints as drawSeedPointsFn,
+} from "../../pipeline/inspect";
 import type { Intermediates } from "../../pipeline/intermediates";
 import type { StageSlice } from "../../pipeline/schemas";
 import { PREVIEW_DIMS } from "../../pipeline/schemas";
@@ -22,20 +26,64 @@ const zoomPercent = computed(() =>
     : null,
 );
 
-/** One row per Stage: pane draw fn bound to the current Intermediates. */
+type Drawer = (ctx: CanvasRenderingContext2D) => void;
+
+/**
+ * Pane draw fn memoized on its Intermediate's identity: draft frames replace
+ * the Intermediates object but keep geometry array identity, so only the panes
+ * whose data actually changed redraw (dragging must not block the main thread).
+ */
+function lazyDraw<T>(pick: () => T, make: (value: T) => Drawer): ComputedRef<Drawer> {
+  let memo: { value: T; fn: Drawer } | null = null;
+  return computed(() => {
+    const value = pick();
+    if (!memo || memo.value !== value) memo = { value, fn: make(value) };
+    return memo.fn;
+  });
+}
+
+/** One row per Stage: pane draw fn bound to that Stage's Intermediate only. */
+const drawField = lazyDraw(
+  () => props.intermediates.field,
+  (field) => (ctx) => drawFieldArrows(ctx, field, PREVIEW_DIMS),
+);
+const drawSeedPoints = lazyDraw(
+  () => props.intermediates.seedPoints,
+  (seedPoints) => (ctx) => drawSeedPointsFn(ctx, seedPoints, PREVIEW_DIMS),
+);
+const drawLines = lazyDraw(
+  () => props.intermediates.lines,
+  (lines) => (ctx) => drawLinesFn(ctx, lines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
+);
+const drawMasked = lazyDraw(
+  () => props.intermediates.maskedLines,
+  (maskedLines) => (ctx) =>
+    drawLinesFn(ctx, maskedLines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
+);
+const drawColored = lazyDraw(
+  () => props.intermediates.coloredLines,
+  (coloredLines) => (ctx) => drawLinesFn(ctx, coloredLines, PREVIEW_DIMS),
+);
+const drawBackground = lazyDraw(
+  () => props.intermediates.background,
+  (background) => (ctx) => ctx.drawImage(background, 0, 0),
+);
+const drawImage = lazyDraw(
+  () => props.intermediates.image,
+  (image) => (ctx) => ctx.drawImage(image, 0, 0),
+);
+
 const rows = computed(() => {
-  const it = props.intermediates;
-  const draw: Record<string, (ctx: CanvasRenderingContext2D) => void> = {
-    flowField: (ctx) => drawFieldArrows(ctx, it.field, PREVIEW_DIMS),
-    seedPoints: (ctx) => drawSeedPoints(ctx, it.seedPoints, PREVIEW_DIMS),
-    pathTracing: (ctx) =>
-      drawLines(ctx, it.lines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
-    mask: (ctx) => drawLines(ctx, it.maskedLines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
-    coloring: (ctx) => drawLines(ctx, it.coloredLines, PREVIEW_DIMS),
-    background: (ctx) => ctx.drawImage(it.background, 0, 0),
-    post: (ctx) => ctx.drawImage(it.image, 0, 0),
+  const draw: Record<string, ComputedRef<Drawer>> = {
+    flowField: drawField,
+    seedPoints: drawSeedPoints,
+    pathTracing: drawLines,
+    mask: drawMasked,
+    coloring: drawColored,
+    background: drawBackground,
+    post: drawImage,
   };
-  return stageControls.map((stage) => ({ stage, draw: draw[stage.slice] }));
+  return stageControls.map((stage) => ({ stage, draw: draw[stage.slice]!.value }));
 });
 </script>
 

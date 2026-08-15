@@ -28,6 +28,7 @@ A set of throwaway spike experiments that prove a workable render Pipeline — n
 - [Grilling: feature detection + front-page warning](issues/07-grilling-feature-detection.md) — 4-step detection at mount (secure context → navigator.gpu → adapter → worker ready handshake), static warning card, one adapter retry, device loss = reload prompt.
 - [Task: promote GPU renderer into src/pipeline/gpu/](issues/08-task-promote-renderer.md) — `gpu/renderer.ts` (persistent device/pipelines, resource pools, outputs, device-loss) + `gpu/worker.ts` (serial queue, geometry cache) + `client.ts` (versioning, draft coalescing, HMR recreate) + `field-grid.ts`; TDD'd client + grid seams.
 - [Task: wire views to render client, delete Canvas2D stages](issues/09-task-wire-views.md) — Viewer/Editor/Thumbs on the render client, Intermediates as ImageBitmaps/FieldGrid, draft→commit policy, capability gate + warning card, device-loss overlay; backgroundStage/postStage/runPipeline/src/spike/ + `#/spike/*` deleted.
+- [Task: pnpm test:render perf gate](issues/10-task-perf-gate.md) — headed-Chrome gate asserting ticket-05 budgets against the shipped app; also flushed out + fixed the bg-canvas pipeline-format bug and per-draft full-pane redraws.
 
 ## Not yet specified
 

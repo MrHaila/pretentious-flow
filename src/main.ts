@@ -3,6 +3,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import App from "./App.vue";
 import GalleryView from "./views/GalleryView.vue";
 import ViewerView from "./views/ViewerView.vue";
+import { renderClient, type RenderEvent } from "./pipeline/client";
 import "./style.css";
 
 const router = createRouter({
@@ -14,3 +15,18 @@ const router = createRouter({
 });
 
 createApp(App).use(router).mount("#app");
+
+// Perf-gate bridge (pnpm test:render): the headed harness correlates input
+// timing against render-client events and worker GPU-submit counts.
+declare global {
+  interface Window {
+    __pf?: {
+      renderEvents: () => RenderEvent[];
+      stats: () => Promise<{ submits: number }>;
+    };
+  }
+}
+window.__pf = {
+  renderEvents: () => renderClient.renderEvents(),
+  stats: () => renderClient.stats(),
+};
