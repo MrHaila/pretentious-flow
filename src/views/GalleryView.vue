@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import CreateCard from "../components/CreateCard.vue";
 import GpuWarning from "../components/GpuWarning.vue";
 import SnapshotCard from "../components/SnapshotCard.vue";
 import {
@@ -11,6 +12,7 @@ import {
 import { renderClient } from "../pipeline/client";
 import type { Config } from "../pipeline/schemas";
 import { getSnapshot, listSnapshots } from "../snapshots/api";
+import { loadConfig, randomConfig } from "../state/store";
 
 interface Item {
   name: string;
@@ -44,6 +46,12 @@ function open(item: Item): void {
   router.push(`/view/${encodeURIComponent(item.name)}`);
 }
 
+/** Start a new all-random unsaved Snapshot in the viewer. */
+function create(): void {
+  loadConfig(randomConfig(), null);
+  router.push("/view");
+}
+
 function onRenamed(index: number, newName: string): void {
   const item = items.value[index];
   if (item) {
@@ -64,8 +72,8 @@ function onRenamed(index: number, newName: string): void {
       />
     </div>
     <p v-else-if="error" class="error">{{ error }}</p>
-    <p v-else-if="items.length === 0">No snapshots yet.</p>
     <div v-else class="grid">
+      <CreateCard @create="create" />
       <SnapshotCard
         v-for="(item, i) in items"
         :key="item.name"

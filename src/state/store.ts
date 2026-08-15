@@ -1,6 +1,8 @@
 import { reactive } from "vue";
+import { randomName } from "../lib/names";
 import { randomSeed } from "../lib/rng";
 import type { Config, StageSlice } from "../pipeline/schemas";
+import { randomizeSlice } from "../components/editor/controls";
 import * as flowField from "../config/flow-field";
 import * as seedPoints from "../config/seed-points";
 import * as pathTracing from "../config/path-tracing";
@@ -60,6 +62,30 @@ export function reroll(category: SubSeedCategory): void {
 export function loadConfig(config: Config, snapshotName: string | null): void {
   state.config = config;
   state.snapshotName = snapshotName;
+}
+
+/**
+ * An all-random unsaved Config: fresh sub-seeds + every Stage's knobs
+ * randomized within their control ranges. Display seed is a minted name —
+ * saving mints the real one.
+ */
+export function randomConfig(): Config {
+  const base = defaultConfig();
+  const config = { ...base } as Record<string, unknown>;
+  for (const slice of [
+    "flowField",
+    "seedPoints",
+    "pathTracing",
+    "mask",
+    "coloring",
+    "background",
+    "post",
+  ] as StageSlice[]) {
+    config[slice] = randomizeSlice(slice, base[slice] as unknown as Record<string, unknown>);
+  }
+  config.subSeeds = { flow: randomSeed(), color: randomSeed(), post: randomSeed() };
+  config.seed = randomName();
+  return config as unknown as Config;
 }
 
 /** Replace one Stage's config slice (editor controls, HMR pushes). */

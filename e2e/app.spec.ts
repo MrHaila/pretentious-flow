@@ -41,6 +41,33 @@ test("clicking a snapshot opens the fullscreen viewer", async ({ page }) => {
     .toBe(true);
 });
 
+test("create new starts an all-random unsaved snapshot in the viewer", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("create-card").click();
+  const preview = page.getByTestId("preview");
+  await expect(preview).toBeVisible({ timeout: 30_000 });
+  // the random image actually renders
+  await expect
+    .poll(
+      () =>
+        preview.evaluate((canvas: HTMLCanvasElement) => {
+          const probe = document.createElement("canvas");
+          probe.width = canvas.width;
+          probe.height = canvas.height;
+          const ctx = probe.getContext("2d");
+          if (!ctx) return false;
+          ctx.drawImage(canvas, 0, 0);
+          const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
+          return data.some((v) => v !== 0);
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  // unsaved: title shows the minted display seed, no snapshot loaded
+  const title = await page.locator(".title").innerText();
+  expect(title).toMatch(/^[a-z]+-[a-z]+/);
+});
+
 test("export yields a 5120×2880 PNG download", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("snapshot-card").first().click();
