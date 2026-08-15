@@ -1,0 +1,31 @@
+# Map: Render faster, more consistent quality
+
+Label: wayfinder:map
+
+## Destination
+
+A set of throwaway spike experiments that prove a workable render Pipeline — non-blocking, game-engine-class speed (frame under ~33 ms), run-once-then-static for battery — with side-by-side output nearly identical to today's. The map ends with locked architecture decisions plus execution tickets for the real integration.
+
+## Notes
+
+- Domain: see root CONTEXT.md. Keep the 7-Stage Pipeline, Intermediates/cache contract, and current controls/usability — everything else (Canvas2D, main thread, resolution strategy) is replaceable.
+- Latest-Chrome features welcome (WebGPU etc.), no fallbacks — but require feature detection + a front-page warning on missing capability.
+- Battery constraint: render once, then show a static image; no continuous rAF loop for a static picture.
+- Preview ≡ export: technique doesn't matter, side-by-side almost-identical is the referee.
+- Prototypes are throwaway spikes on `research/*` or spike branches — never merged, no mid-map refactors.
+- Skills: /grilling + /domain-modeling for decisions; /prototype for spikes; /research for docs.
+
+## Decisions so far
+
+<!-- one line per closed ticket -->
+
+- [Research: GPU line rendering techniques](issues/01-research-gpu-line-rendering.md) — spike on instanced per-segment capsule quads + SDF analytic coverage in a Worker OffscreenCanvas (WebGPU), present once, encode via convertToBlob.
+
+## Not yet specified
+
+- Thumbnail strategy for the Gallery (persist PNG cache vs re-render) — depends on chosen architecture.
+- Stage Editor per-stage preview panes: how each Stage's preview re-renders under the new pipeline.
+- Integration plan: how the chosen renderer plugs into the Stage contract + PipelineCache (graduates once spike results are in).
+- Feature-detection + front-page warning UX (graduates once the final required feature set is known).
+
+## Out of scope
