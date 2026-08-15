@@ -1,6 +1,6 @@
 # Prototype: GPU post pipeline spike
 
-Status: open
+Status: claimed
 Type: prototype
 Blocked by: 01
 

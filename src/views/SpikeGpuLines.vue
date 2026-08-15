@@ -5,8 +5,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { renderLinesGpu, type GpuLineStats } from "../spike/gpu-lines";
+import { renderFullGpu } from "../spike/gpu-post";
 import { runGeometry } from "../pipeline/run";
 import { backgroundStage } from "../pipeline/stages/background";
+import { postStage } from "../pipeline/stages/post";
 import { EXPORT_DIMS } from "../pipeline/schemas";
 import { getSnapshot } from "../snapshots/api";
 import { ctx2d, makeCanvas } from "../lib/canvas";
@@ -20,6 +22,8 @@ const lineCount = ref<number | null>(null);
 const segCount = ref<number | null>(null);
 const diffStats = ref<{ max: number; mean: number; over1: number } | null>(null);
 const trueTaper = ref(false);
+const withPost = ref(false);
+const c2dPostMs = ref<number | null>(null);
 
 const c2dSlot = ref<HTMLDivElement | null>(null);
 const gpuSlot = ref<HTMLDivElement | null>(null);
@@ -85,12 +89,21 @@ function mount(slot: HTMLDivElement | null, canvas: HTMLCanvasElement): void {
   canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
 }
 
-function computeDiff(c2d: HTMLCanvasElement, gpu: HTMLCanvasElement): void {
+async function computeDiff(c2d: HTMLCanvasElement, gpu: HTMLCanvasElement): Promise<void> {
   const w = c2d.width;
   const h = c2d.height;
+  // drawImage/webgpu-canvas readback is racy in Chrome (sometimes transparent);
+  // toDataURL is reliable — decode it back into a 2D canvas
   const read = makeCanvas(w, h);
   const rc = ctx2d(read);
-  rc.drawImage(gpu, 0, 0);
+  const img = new Image();
+  const loaded = new Promise<void>((res, rej) => {
+    img.onload = () => res();
+    img.onerror = () => rej(new Error("decode failed"));
+  });
+  img.src = gpu.toDataURL();
+  await loaded;
+  rc.drawImage(img, 0, 0);
   const a = ctx2d(c2d).getImageData(0, 0, w, h).data;
   const b = rc.getImageData(0, 0, w, h).data;
   const diffCanvas = makeCanvas(w, h);
@@ -141,32 +154,46 @@ async function renderBoth(): Promise<void> {
     snapshot.config.post.lineOpacity,
     EXPORT_DIMS,
   );
+  if (withPost.value) {
+    const cp = performance.now();
+    c2dCanvas = postStage(c2dCanvas, snapshot.config.post, EXPORT_DIMS);
+    c2dPostMs.value = performance.now() - cp;
+  } else {
+    c2dPostMs.value = null;
+    const c3 = performance.now();
+    c2dCanvas = backgroundStage(
+      coloredLines,
+      snapshot.config.background,
+      snapshot.config.post.lineOpacity,
+      EXPORT_DIMS,
+    );
+    c2dWarmMs.value = performance.now() - c3;
+  }
   c2dMs.value = performance.now() - c2;
-  const c3 = performance.now();
-  c2dCanvas = backgroundStage(
-    coloredLines,
-    snapshot.config.background,
-    snapshot.config.post.lineOpacity,
-    EXPORT_DIMS,
-  );
-  c2dWarmMs.value = performance.now() - c3;
   mount(c2dSlot.value, c2dCanvas);
 
   status.value = "rendering WebGPU…";
   await new Promise((r) => setTimeout(r, 0));
   try {
-    const gpu = await renderLinesGpu(
-      coloredLines,
-      snapshot.config.background,
-      snapshot.config.post.lineOpacity,
-      EXPORT_DIMS,
-      { trueTaper: trueTaper.value },
-    );
+    const gpu = withPost.value
+      ? await renderFullGpu(
+          coloredLines,
+          snapshot.config.background,
+          snapshot.config.post,
+          EXPORT_DIMS,
+        )
+      : await renderLinesGpu(
+          coloredLines,
+          snapshot.config.background,
+          snapshot.config.post.lineOpacity,
+          EXPORT_DIMS,
+          { trueTaper: trueTaper.value },
+        );
     gpuStats.value = gpu.stats;
     mount(gpuSlot.value, gpu.canvas);
     status.value = "diffing…";
     await new Promise((r) => setTimeout(r, 0));
-    computeDiff(c2dCanvas, gpu.canvas);
+    await computeDiff(c2dCanvas, gpu.canvas);
     status.value = "done";
   } catch (e) {
     error.value = String(e);
@@ -217,6 +244,11 @@ onMounted(async () => {
             {{ gpuStats.gpuMs.toFixed(1) }}
           </td>
         </tr>
+        <tr v-if="c2dPostMs !== null">
+          <td>c2d post ms</td>
+          <td>{{ c2dPostMs?.toFixed(1) }}</td>
+          <td>(included in gpu total)</td>
+        </tr>
         <tr>
           <td>instances</td>
           <td>n/a</td>
@@ -232,6 +264,10 @@ onMounted(async () => {
         true taper (endpoint widths; unchecked = per-segment average, geometry-identical to
         Canvas2D)
       </label>
+      <label>
+        <input v-model="withPost" type="checkbox" />
+        with Post (bloom + tone — full pipeline comparison)
+      </label>
       <button @click="rerender">re-render</button>
     </header>
     <div
@@ -244,11 +280,11 @@ onMounted(async () => {
       @mouseleave="onUp"
     >
       <div class="pane">
-        <h2>Canvas2D (today)</h2>
+        <h2>Canvas2D (today{{ withPost ? ", bg+post" : "" }})</h2>
         <div ref="c2dSlot" class="canvasSlot"></div>
       </div>
       <div class="pane">
-        <h2>WebGPU capsule-SDF</h2>
+        <h2>WebGPU {{ withPost ? "full pipeline" : "capsule-SDF" }}</h2>
         <div ref="gpuSlot" class="canvasSlot"></div>
       </div>
       <div class="pane">
