@@ -21,12 +21,13 @@ A set of throwaway spike experiments that prove a workable render Pipeline — n
 
 - [Research: GPU line rendering techniques](issues/01-research-gpu-line-rendering.md) — spike on instanced per-segment capsule quads + SDF analytic coverage in a Worker OffscreenCanvas (WebGPU), present once, encode via convertToBlob.
 - [Prototype: GPU line renderer spike](issues/02-prototype-gpu-lines.md) — proven on `#/spike/gpu-lines` (research branch): gpu 9.4 ms @5K, diff vs Canvas2D mean 0.064 / 0.10% pixels >1; WGSL alignment + pass y-flip + headless webgpu-readback gotchas recorded.
+- [Prototype: GPU post pipeline spike](issues/03-prototype-gpu-post.md) — full GPU pipeline (lines + bg + bloom + tone) warm 12.8 ms vs Canvas2D ~212 ms; diff mean 0.069 / 0.63% >1. Recipe + gotchas (shader-compile first-submit cost, per-pass uniform buffers) in ticket.
 
 ## Not yet specified
 
 - Thumbnail strategy for the Gallery (persist PNG cache vs re-render) — depends on chosen architecture.
 - Stage Editor per-stage preview panes: how each Stage's preview re-renders under the new pipeline.
-- Integration plan: how the chosen renderer plugs into the Stage contract + PipelineCache (graduates once spike results are in).
+- Integration plan: how the chosen renderer plugs into the Stage contract + PipelineCache — 02/03 proven, sharpens once 04 lands (worker boundaries fix the Stage interface).
 - Feature-detection + front-page warning UX (graduates once the final required feature set is known).
 
 ## Out of scope
