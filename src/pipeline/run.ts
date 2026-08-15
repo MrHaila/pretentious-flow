@@ -78,7 +78,7 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
     seedPointsStage(config.seedPoints, deriveRng(subSeeds.flow, "seeds")),
   );
 
-  const linesK = key(fieldK, config.pathTracing);
+  const linesK = key(fieldK, seedPointsK, config.pathTracing);
   const lines = track("lines", linesK, () =>
     pathTracingStage(field, seedPoints, config.pathTracing, deriveRng(subSeeds.flow, "trace")),
   );

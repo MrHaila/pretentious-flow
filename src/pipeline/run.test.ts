@@ -138,6 +138,14 @@ describe("downstream-only reruns", () => {
     ]);
   });
 
+  it("a seed-point count change recomputes seeds and everything downstream", () => {
+    const cache = new PipelineCache();
+    runGeometry(base, cache);
+    const run = runGeometry({ ...base, seedPoints: { count: 120 } }, cache);
+    expect(run.report.recomputed).toEqual(["seedPoints", "lines", "maskedLines", "coloredLines"]);
+    expect(run.report.reused).toEqual(["field"]);
+  });
+
   it("a mask knob change recomputes mask and coloring only", () => {
     const cache = new PipelineCache();
     runGeometry(base, cache);
