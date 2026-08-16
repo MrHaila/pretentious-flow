@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 function pngDims(file: string): { width: number; height: number } {
@@ -68,10 +69,30 @@ test("create new starts an all-random unsaved snapshot in the viewer", async ({ 
   expect(title).toMatch(/^[a-z]+-[a-z]+/);
 });
 
+test("header reroll buttons each trigger a fresh full render", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("snapshot-card").first().click();
+  await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  const fullFrames = () =>
+    page.evaluate(
+      () =>
+        (window as { __pf?: { renderEvents: () => { kind: string; stale: boolean }[] } }).__pf
+          ?.renderEvents()
+          .filter((e) => e.kind === "frame" && !e.stale).length ?? -1,
+    );
+  for (const btn of ["reroll-flow", "reroll-color", "reroll-post"]) {
+    const before = await fullFrames();
+    await page.getByTestId(btn).click();
+    await expect.poll(fullFrames, { timeout: 10_000 }).toBeGreaterThan(before!);
+  }
+});
+
 test("export yields a 5120×2880 PNG download", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("snapshot-card").first().click();
   await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  // the download filename carries the loaded Snapshot's name
+  const name = ((await page.getByTestId("title").textContent()) ?? "").trim();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByTestId("export").click(),
@@ -79,25 +100,23 @@ test("export yields a 5120×2880 PNG download", async ({ page }) => {
   const path = await download.path();
   expect(path).toBeTruthy();
   expect(pngDims(path!)).toEqual({ width: 5120, height: 2880 });
+  expect(download.suggestedFilename()).toBe(`pretentious-flow-${name}-5120x2880.png`);
 });
 
-test("snapshot name is editable and the name is the seed", async ({ page }) => {
+test("saving mints a fresh two-word name and the name is the seed", async ({ page }) => {
   await page.goto("/");
-  const card = page.getByTestId("snapshot-card").filter({ hasText: "first-light" });
-  await card.getByTestId("rename").click();
-  // NB: once editing, the card's text is gone (name lives in the input value),
-  // so locate the input globally rather than scoped to the card.
-  const input = page.getByTestId("rename-input");
-  await input.fill("renamed-from-e2e");
-  await input.press("Enter");
-  await expect(
-    page.getByTestId("snapshot-card").filter({ hasText: "renamed-from-e2e" }),
-  ).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("snapshot-card").first().click();
+  await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  const before = new Set(await (await page.request.get("/api/snapshots")).json());
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("title")).toContainText("saved as", { timeout: 10_000 });
+  const after = (await (await page.request.get("/api/snapshots")).json()) as string[];
+  const [minted] = after.filter((n) => !before.has(n));
+  // dictionary name: one adjective, one noun, hyphen-joined
+  expect(minted).toMatch(/^[a-z]+-[a-z]+$/);
   // name == seed, stored in the snapshot JSON
-  const snap = await (await page.request.get("/api/snapshots/renamed-from-e2e")).json();
-  expect(snap.config.seed).toBe("renamed-from-e2e");
-  // restore the fixture
-  await page.request.put("/api/snapshots/renamed-from-e2e", {
-    data: { name: "first-light" },
-  });
+  const snap = await (await page.request.get(`/api/snapshots/${minted}`)).json();
+  expect(snap.config.seed).toBe(minted);
+  // clean up the e2e artifact (tests run against the real snapshots/ dir)
+  rmSync(join(process.cwd(), "snapshots", `${minted}.json`), { force: true });
 });

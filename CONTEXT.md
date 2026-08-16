@@ -21,7 +21,7 @@ The single value all randomized Config values derive from. One image seed; per-c
 _Avoid_: random seed (redundant), nonce
 
 **Snapshot**:
-A saved Config (including its Seed), stored as a JSON file on disk and browsable in the Gallery. Renaming a Snapshot renames its Seed.
+A saved Config (including its Seed), stored as a JSON file on disk and browsable in the Gallery. Every save mints a fresh pretentious two-word name, which becomes the Snapshot's Seed. Snapshots cannot be renamed — save again instead.
 _Avoid_: preset, bookmark
 
 **Gallery**:

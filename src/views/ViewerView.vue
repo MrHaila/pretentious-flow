@@ -116,7 +116,9 @@ async function exportPng(): Promise<void> {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pretentious-flow-${state.config.seed}-${EXPORT_DIMS.width}x${EXPORT_DIMS.height}.png`;
+    // the filename carries the Snapshot's name (== seed once saved/loaded)
+    const name = state.snapshotName ?? state.config.seed;
+    a.download = `pretentious-flow-${name}-${EXPORT_DIMS.width}x${EXPORT_DIMS.height}.png`;
     a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
@@ -155,19 +157,22 @@ onBeforeUnmount(() => {
   <main class="viewer">
     <header class="bar">
       <button data-testid="back" @click="router.push('/')">← Gallery</button>
-      <span class="title">
+      <span class="title" data-testid="title">
         {{ state.snapshotName ?? state.config.seed }}
         <small v-if="savedAs"><span class="saved-label">saved as</span> {{ savedAs }}</small>
       </span>
       <span class="spacer" />
-      <button data-testid="reroll-flow" @click="reroll('flow')">reroll flow</button>
-      <button data-testid="reroll-color" @click="reroll('color')">reroll color</button>
-      <button data-testid="reroll-post" @click="reroll('post')">reroll post</button>
+      <span class="center">
+        <button data-testid="reroll-flow" @click="reroll('flow')">reroll flow</button>
+        <button data-testid="reroll-color" @click="reroll('color')">reroll color</button>
+        <button data-testid="reroll-post" @click="reroll('post')">reroll post</button>
+        <button data-testid="editor-toggle" @click="showEditor = !showEditor">
+          {{ showEditor ? "hide editor" : "editor" }}
+        </button>
+      </span>
+      <span class="spacer" />
       <button data-testid="save" :disabled="saving" @click="save">
         {{ saving ? "saving…" : "Save snapshot" }}
-      </button>
-      <button data-testid="editor-toggle" @click="showEditor = !showEditor">
-        {{ showEditor ? "hide editor" : "editor" }}
       </button>
       <button data-testid="export" :disabled="exporting" @click="exportPng">
         {{ exporting ? "exporting…" : "Export 5120×2880 PNG" }}
@@ -224,6 +229,13 @@ onBeforeUnmount(() => {
 
 .spacer {
   flex: 1;
+}
+
+/* true header centering: two equal spacers flank the reroll/editor group */
+.center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .canvas-wrap {

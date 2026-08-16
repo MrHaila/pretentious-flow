@@ -63,8 +63,7 @@ function sanitizeName(raw: string): string {
 /**
  * Dev-server middleware exposing Snapshots as JSON files under `snapshots/`.
  * GET /api/snapshots → names; GET /api/snapshots/:name → snapshot;
- * POST /api/snapshots → save (mints a fresh two-word name);
- * PUT /api/snapshots/:name {name} → rename (name is the seed).
+ * POST /api/snapshots → save (mints a fresh two-word name).
  * Seeds a default snapshot on first run.
  */
 export function snapshotsPlugin(): Plugin {
@@ -113,33 +112,6 @@ export function snapshotsPlugin(): Plugin {
             };
             fs.writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
             send(res, 200, { name: saveName });
-            return;
-          }
-          if (req.method === "PUT" && name) {
-            const body = JSON.parse(await readBody(req)) as { name?: string };
-            const newName = sanitizeName(String(body.name ?? ""));
-            if (!newName) {
-              send(res, 400, { error: "invalid name" });
-              return;
-            }
-            const oldFile = path.join(SNAPSHOTS_DIR, `${name}.json`);
-            if (!fs.existsSync(oldFile)) {
-              send(res, 404, { error: "not found" });
-              return;
-            }
-            if (newName !== name) {
-              const newFile = path.join(SNAPSHOTS_DIR, `${newName}.json`);
-              if (fs.existsSync(newFile)) {
-                send(res, 409, { error: "name already taken" });
-                return;
-              }
-              const snapshot = JSON.parse(fs.readFileSync(oldFile, "utf8"));
-              snapshot.name = newName;
-              snapshot.config.seed = newName;
-              fs.writeFileSync(newFile, `${JSON.stringify(snapshot, null, 2)}\n`);
-              fs.unlinkSync(oldFile);
-            }
-            send(res, 200, { name: newName });
             return;
           }
           next();

@@ -1,0 +1,56 @@
+{
+  "name": "supreme-enjambment",
+  "createdAt": "2026-08-15T19:22:15.401Z",
+  "config": {
+    "seed": "supreme-enjambment",
+    "subSeeds": {
+      "flow": "qq51mc8w",
+      "color": "gi7grge4",
+      "post": "mq09xddc"
+    },
+    "flowField": {
+      "noise": "perlin",
+      "scale": 4.6,
+      "bend": 1.45,
+      "octaves": 3,
+      "persistence": 0.4,
+      "angleOffsetDeg": 90
+    },
+    "seedPoints": {
+      "count": 70
+    },
+    "pathTracing": {
+      "maxWidth": 8.5
+    },
+    "mask": {
+      "shape": "circle",
+      "size": 1.15,
+      "aspect": 1.4,
+      "falloff": "linear",
+      "softness": 0.1,
+      "endVariance": 0.45,
+      "originCull": 0.54
+    },
+    "coloring": {
+      "hueBase": 95,
+      "hueRange": 30,
+      "mapScale": 0.9,
+      "saturation": 45,
+      "lightness": 50,
+      "widthBoost": 75,
+      "turnBoost": 60,
+      "turnSharpness": 1
+    },
+    "background": {
+      "hue": 40,
+      "lightness": 14
+    },
+    "post": {
+      "bloomIntensity": 0.46,
+      "bloomRadius": 4,
+      "bloomThreshold": 0.56,
+      "toneContrast": 1.2,
+      "tonePivot": 0.58
+    }
+  }
+}

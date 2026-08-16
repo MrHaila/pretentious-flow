@@ -4,7 +4,7 @@ Generative flow-field line art for deterministic 5K desktop backgrounds. Local-o
 
 - **Gallery** (`/#/`): thumbnails of every Snapshot in `snapshots/`, rendered deterministically from each Snapshot's Config.
 - **Viewer** (`/#/view/:name`): 2560×1440 preview of the same picture, per-category reroll (flow / color / post), snapshot save, 5120×2880 PNG export, and a **stage editor**: every Stage as a large preview pane with its config controls and a randomize button beside it, and a synced zoom/pan viewport (drag to pan, zoom buttons with a true 1:1 pixel mode) across all panes. Slider edits recompute on release; the page scrollbar is never captured by panes.
-- **Snapshots are named by their seed** — renaming a Snapshot in the Gallery renames its seed (the picture itself is untouched).
+- **Snapshots are named by their seed** — every save mints a fresh pretentious two-word name (`lambent-velleity`), which becomes the snapshot's seed. No renaming; save again instead.
 
 ## Pipeline
 
@@ -17,7 +17,7 @@ pnpm install
 pnpm dev          # dev server (auto-seeds snapshots/first-light.json on first run)
 pnpm check        # format + lint + typecheck
 pnpm test         # unit tests (lib + pipeline + editor)
-pnpm test:e2e     # Playwright, installed Chrome (~3s): gallery, viewer, 5120×2880 PNG export, rename
+pnpm test:e2e     # Playwright, installed Chrome (~3s): gallery, viewer, save name minting, 5120×2880 PNG export
 pnpm test:render  # manual pre-release perf gate (headed Chrome): freeze floor, draft/commit latency, export ceiling, run-once assertion
 ```
 

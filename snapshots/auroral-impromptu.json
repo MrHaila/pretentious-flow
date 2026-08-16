@@ -1,0 +1,56 @@
+{
+  "name": "auroral-impromptu",
+  "createdAt": "2026-08-15T19:25:08.802Z",
+  "config": {
+    "seed": "auroral-impromptu",
+    "subSeeds": {
+      "flow": "b9tmpyqr",
+      "color": "w82z06x6",
+      "post": "x7xjng1r"
+    },
+    "flowField": {
+      "noise": "perlin",
+      "scale": 2.6,
+      "bend": 1.2,
+      "octaves": 1,
+      "persistence": 0.55,
+      "angleOffsetDeg": 30
+    },
+    "seedPoints": {
+      "count": 150
+    },
+    "pathTracing": {
+      "maxWidth": 19
+    },
+    "mask": {
+      "shape": "circle",
+      "size": 0.55,
+      "aspect": 1.6,
+      "falloff": "gaussian",
+      "softness": 0.55,
+      "endVariance": 0.95,
+      "originCull": 0.86
+    },
+    "coloring": {
+      "hueBase": 295,
+      "hueRange": 120,
+      "mapScale": 3.3,
+      "saturation": 95,
+      "lightness": 65,
+      "widthBoost": 10,
+      "turnBoost": 90,
+      "turnSharpness": 7
+    },
+    "background": {
+      "hue": 45,
+      "lightness": 4
+    },
+    "post": {
+      "bloomIntensity": 0.64,
+      "bloomRadius": 3,
+      "bloomThreshold": 0.1,
+      "toneContrast": 1.05,
+      "tonePivot": 0.29
+    }
+  }
+}

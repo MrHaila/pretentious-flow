@@ -1,0 +1,56 @@
+{
+  "name": "gleaming-mist",
+  "createdAt": "2026-08-15T19:33:22.750Z",
+  "config": {
+    "seed": "gleaming-mist",
+    "subSeeds": {
+      "flow": "2x01pd1h",
+      "color": "n7dwohr5",
+      "post": "8r4bic9t"
+    },
+    "flowField": {
+      "noise": "value",
+      "scale": 4.5,
+      "bend": 1.3,
+      "octaves": 1,
+      "persistence": 0.85,
+      "angleOffsetDeg": 120
+    },
+    "seedPoints": {
+      "count": 270
+    },
+    "pathTracing": {
+      "maxWidth": 17.5
+    },
+    "mask": {
+      "shape": "oval",
+      "size": 0.4,
+      "aspect": 0.85,
+      "falloff": "linear",
+      "softness": 0.25,
+      "endVariance": 0.5,
+      "originCull": 0.81
+    },
+    "coloring": {
+      "hueBase": 190,
+      "hueRange": 30,
+      "mapScale": 3.6,
+      "saturation": 20,
+      "lightness": 35,
+      "widthBoost": 10,
+      "turnBoost": 95,
+      "turnSharpness": 7
+    },
+    "background": {
+      "hue": 240,
+      "lightness": 19.5
+    },
+    "post": {
+      "bloomIntensity": 0.78,
+      "bloomRadius": 8,
+      "bloomThreshold": 0.2,
+      "toneContrast": 2.5,
+      "tonePivot": 0.55
+    }
+  }
+}

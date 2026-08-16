@@ -51,14 +51,6 @@ function create(): void {
   loadConfig(randomConfig(), null);
   router.push("/view");
 }
-
-function onRenamed(index: number, newName: string): void {
-  const item = items.value[index];
-  if (item) {
-    item.name = newName;
-    item.config = { ...item.config, seed: newName };
-  }
-}
 </script>
 
 <template>
@@ -75,12 +67,11 @@ function onRenamed(index: number, newName: string): void {
     <div v-else class="grid">
       <CreateCard @create="create" />
       <SnapshotCard
-        v-for="(item, i) in items"
+        v-for="item in items"
         :key="item.name"
         :name="item.name"
         :config="item.config"
         @open="open(item)"
-        @renamed="(newName: string) => onRenamed(i, newName)"
       />
     </div>
     <GpuWarning v-if="deviceLost" overlay title="GPU device lost" text="Reload to retry." />

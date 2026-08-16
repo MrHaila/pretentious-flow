@@ -40,6 +40,13 @@ function withDerivedSubSeeds(config: Config): Config {
 
 export type SubSeedCategory = keyof Config["subSeeds"];
 
+/** Editor stages per randomize category — header reroll buttons match the editor's ⟳. */
+export const categorySlices: Record<SubSeedCategory, StageSlice[]> = {
+  flow: ["flowField", "seedPoints", "pathTracing", "mask"],
+  color: ["coloring", "background"],
+  post: ["post"],
+};
+
 interface AppState {
   config: Config;
   /** Snapshot currently loaded in the viewer, if any. */
@@ -51,10 +58,19 @@ export const state = reactive<AppState>({
   snapshotName: null,
 });
 
-/** Reroll a category sub-seed → only that category's Stages recompute. */
+/**
+ * Reroll a category: fresh sub-seed (new random stream) + every stage's knobs
+ * re-randomized within their control ranges — same as clicking each editor
+ * ⟳ in the category, plus a new stream.
+ */
 export function reroll(category: SubSeedCategory): void {
+  const current = state.config as unknown as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...current };
+  for (const slice of categorySlices[category]) {
+    next[slice] = randomizeSlice(slice, current[slice] as Record<string, unknown>);
+  }
   state.config = {
-    ...state.config,
+    ...(next as unknown as Config),
     subSeeds: { ...state.config.subSeeds, [category]: randomSeed() },
   };
 }
@@ -72,15 +88,7 @@ export function loadConfig(config: Config, snapshotName: string | null): void {
 export function randomConfig(): Config {
   const base = defaultConfig();
   const config = { ...base } as Record<string, unknown>;
-  for (const slice of [
-    "flowField",
-    "seedPoints",
-    "pathTracing",
-    "mask",
-    "coloring",
-    "background",
-    "post",
-  ] as StageSlice[]) {
+  for (const slice of Object.values(categorySlices).flat()) {
     config[slice] = randomizeSlice(slice, base[slice] as unknown as Record<string, unknown>);
   }
   config.subSeeds = { flow: randomSeed(), color: randomSeed(), post: randomSeed() };

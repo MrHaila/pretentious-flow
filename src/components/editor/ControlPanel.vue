@@ -2,10 +2,12 @@
 import { reactive } from "vue";
 import { state, setSlice } from "../../state/store";
 import type { StageSlice } from "../../pipeline/schemas";
-import { formatValue, randomizeSlice, type StageControls } from "./controls";
+import { formatValue, panelHint, randomizeSlice, type StageControls } from "./controls";
 
 const props = defineProps<{ stage: StageControls }>();
 const emit = defineEmits<{ draft: [slice: StageSlice, values: Record<string, unknown>] }>();
+
+const hint = panelHint(props.stage);
 
 /** Live slider values while dragging — committed to the config on release. */
 const drafts = reactive<Record<string, number>>({});
@@ -74,7 +76,7 @@ function randomize(): void {
         @change="commit(control.key, ($event.target as HTMLInputElement).value)"
       />
     </div>
-    <p class="hint">changes apply on release</p>
+    <p v-if="hint" class="hint">{{ hint }}</p>
   </aside>
 </template>
 
