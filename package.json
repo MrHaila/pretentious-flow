@@ -10,6 +10,7 @@
     "check": "vp check",
     "test": "vp test",
     "test:e2e": "playwright test",
+    "og": "node scripts/og.mjs",
     "test:render": "playwright test -c playwright.render.config.ts"
   },
   "dependencies": {

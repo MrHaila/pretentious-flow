@@ -6,11 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] Head contains description, theme-color, canonical, full OG set, Twitter summary_large_image card
-- [ ] `og:image`, `og:url`, canonical are absolute `flow.haila.fi` URLs in one marked, easily-editable block; everything else relative
-- [ ] `pnpm og` runs the default snapshot end-to-end and writes a 1200×630 PNG into public/
-- [ ] `pnpm og <name>` works for any bundled/server snapshot name
-- [ ] Output is deterministic (same snapshot → same image), art only, no text overlay
-- [ ] Generated OG image referenced by the metadata and committed
+- [x] Head contains description, theme-color, canonical, full OG set, Twitter summary_large_image card
+- [x] `og:image`, `og:url`, canonical are absolute `flow.haila.fi` URLs in one marked, easily-editable block; everything else relative
+- [x] `pnpm og` runs the default snapshot end-to-end and writes a 1200×630 PNG into public/
+- [x] `pnpm og <name>` works for any bundled/server snapshot name
+- [x] Output is deterministic (same snapshot → same image), art only, no text overlay
+- [x] Generated OG image referenced by the metadata and committed
 
 ## Comments
+
+- index.html: description, theme-color #0a0b12 (hsl 230 30% 5.5% = default Background), canonical + full OG set + twitter card in one marked absolute-URL block. `pnpm og [name]` = scripts/og.mjs → playwright.og.config.ts → e2e/og.spec.ts: dev server + headless Chrome, window.__pf.exportPng (existing full-res path), in-page center-crop 5120×2688 → stepped halving → 1200×630, writes public/og-image.png. Verified deterministic (byte-identical hashes per snapshot) for default + first-light.
