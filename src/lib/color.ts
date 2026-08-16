@@ -13,3 +13,11 @@ export function parseColor(color: string | undefined): [number, number, number] 
   if (!m) return [1, 1, 1];
   return hslToRgb(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]));
 }
+
+/** Paper saturation is fixed; hue + lightness are the knobs. */
+export const PAPER_SATURATION = 30;
+
+/** Paper color the composite lays ink over — GPU and editor panes share this. */
+export function paperColor(hue: number, lightness: number): [number, number, number] {
+  return hslToRgb(hue, PAPER_SATURATION, lightness);
+}

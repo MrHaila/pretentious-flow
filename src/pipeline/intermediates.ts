@@ -7,6 +7,8 @@ export type StageName =
   | "lines"
   | "maskedLines"
   | "coloredLines"
+  | "post"
+  | "dither"
   | "background"
   | "image";
 
@@ -22,6 +24,11 @@ export interface Intermediates {
   lines: Line[];
   maskedLines: Line[];
   coloredLines: Line[];
+  /** Post FX output: transparent-backed, premultiplied ink. */
+  post: ImageBitmap | null;
+  /** Dither output; null when the stage is off. */
+  dither: ImageBitmap | null;
+  /** Final composite — same pixels as the image. */
   background: ImageBitmap;
   image: ImageBitmap;
 }

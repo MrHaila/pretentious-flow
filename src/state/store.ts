@@ -10,6 +10,7 @@ import * as mask from "../config/mask";
 import * as coloring from "../config/coloring";
 import * as background from "../config/background";
 import * as post from "../config/post";
+import * as dither from "../config/dither";
 import { seed as defaultSeed } from "../config/seed";
 import { onConfigSliceChanged } from "../config/hmr";
 
@@ -22,8 +23,9 @@ export function defaultConfig(): Config {
     pathTracing: { ...pathTracing.pathTracing },
     mask: { ...mask.mask },
     coloring: { ...coloring.coloring },
-    background: { ...background.background },
     post: { ...post.post },
+    dither: { ...dither.dither },
+    background: { ...background.background },
   });
 }
 
@@ -44,7 +46,7 @@ export type SubSeedCategory = keyof Config["subSeeds"];
 export const categorySlices: Record<SubSeedCategory, StageSlice[]> = {
   flow: ["flowField", "seedPoints", "pathTracing", "mask"],
   color: ["coloring", "background"],
-  post: ["post"],
+  post: ["post", "dither"],
 };
 
 interface AppState {

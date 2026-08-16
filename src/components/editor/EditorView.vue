@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, type ComputedRef } from "vue";
+import { paperColor } from "../../lib/color";
 import {
   drawFieldArrows,
   drawLines as drawLinesFn,
   drawSeedPoints as drawSeedPointsFn,
 } from "../../pipeline/inspect";
 import type { Intermediates } from "../../pipeline/intermediates";
-import type { StageSlice } from "../../pipeline/schemas";
+import type { BackgroundConfig, StageSlice } from "../../pipeline/schemas";
 import { PREVIEW_DIMS } from "../../pipeline/schemas";
+import { state } from "../../state/store";
 import ControlPanel from "./ControlPanel.vue";
 import StagePane from "./StagePane.vue";
 import { stageControls } from "./controls";
@@ -64,14 +66,34 @@ const drawColored = lazyDraw(
   () => props.intermediates.coloredLines,
   (coloredLines) => (ctx) => drawLinesFn(ctx, coloredLines, PREVIEW_DIMS),
 );
+/**
+ * Ink pane over the composite's paper so the ink reads as it will on the
+ * Image; explicit target size: draft bitmaps (512×288) scale up to the pane.
+ */
+function paperPane(ink: ImageBitmap | null, bg: BackgroundConfig): Drawer {
+  const [r, g, b] = paperColor(bg.hue, bg.lightness);
+  return (ctx) => {
+    ctx.fillStyle = `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`;
+    ctx.fillRect(0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height);
+    if (ink) ctx.drawImage(ink, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height);
+  };
+}
+
+const drawPost = lazyDraw(
+  // memo on the live paper color too: a background change must refill the pane
+  () => [props.intermediates.post, state.config.background] as const,
+  ([post, bg]) => paperPane(post, bg),
+);
+const drawDither = lazyDraw(
+  // real dither output when on, else the Post output while the stage is off
+  () => [props.intermediates.dither ?? props.intermediates.post, state.config.background] as const,
+  ([ink, bg]) => paperPane(ink, bg),
+);
 const drawBackground = lazyDraw(
   () => props.intermediates.background,
-  // explicit target size: draft bitmaps (512×288) scale up to the pane
+  // the final composite — same pixels as the Image; explicit target size:
+  // draft bitmaps (512×288) scale up to the pane
   (background) => (ctx) => ctx.drawImage(background, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height),
-);
-const drawImage = lazyDraw(
-  () => props.intermediates.image,
-  (image) => (ctx) => ctx.drawImage(image, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height),
 );
 
 const rows = computed(() => {
@@ -81,8 +103,9 @@ const rows = computed(() => {
     pathTracing: drawLines,
     mask: drawMasked,
     coloring: drawColored,
+    post: drawPost,
+    dither: drawDither,
     background: drawBackground,
-    post: drawImage,
   };
   return stageControls.map((stage) => ({ stage, draw: draw[stage.slice]!.value }));
 });

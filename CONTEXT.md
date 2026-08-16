@@ -55,6 +55,10 @@ _Avoid_: renderer (that's one stage), graph
 **Compositor**:
 The alpha-blend of fully-opaque stroked Lines over the background color, done inside Background.
 
+**Dither**:
+The Stage that quantizes line colors to coarse per-channel levels through an ordered threshold pattern (bayer or blue noise) on a grid sized as a fraction of image width. Coverage passes through untouched; the paper is never dithered.
+_Avoid_: halftone, pixelate
+
 **Intermediates**:
 The named, stored outputs of every Stage in a Pipeline run; inspectable for debugging and reused across reruns. Geometry Stages run in the render worker and cross to the main thread structured-cloned (the Flow Field as a sampled angle grid); the pixel outputs arrive as transferred ImageBitmaps.
 

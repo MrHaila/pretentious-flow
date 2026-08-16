@@ -34,7 +34,6 @@ const base: Config = {
     turnBoost: 0,
     turnSharpness: 5,
   },
-  background: { hue: 230, lightness: 5.5 },
   post: {
     bloomIntensity: 0.5,
     bloomRadius: 8,
@@ -42,6 +41,8 @@ const base: Config = {
     toneContrast: 1.25,
     tonePivot: 0.5,
   },
+  dither: { algorithm: "none", grid: 0.5, levels: 6 },
+  background: { hue: 230, lightness: 5.5 },
 };
 
 describe("runGeometry", () => {

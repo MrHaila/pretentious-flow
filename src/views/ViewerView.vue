@@ -49,7 +49,7 @@ const stopFrames = renderClient.onFrame((frame) => {
   if (frame.tag) return; // thumbnails claim their own frames
   // the viewer canvas's transfer consumes the bitmap — clone for the editor first
   const forEditor =
-    frame.background || frame.geo ? createImageBitmap(frame.image).catch(() => null) : null;
+    frame.post || frame.geo ? createImageBitmap(frame.image).catch(() => null) : null;
   display(frame.image);
   if (!forEditor) return;
   const prev = intermediates.value;
@@ -61,9 +61,14 @@ const stopFrames = renderClient.onFrame((frame) => {
       lines: frame.geo?.lines ?? prev?.lines ?? [],
       maskedLines: frame.geo?.maskedLines ?? prev?.maskedLines ?? [],
       coloredLines: frame.geo?.coloredLines ?? prev?.coloredLines ?? [],
-      background: frame.background ?? prev?.background ?? imageClone,
+      post: frame.post ?? prev?.post ?? null,
+      dither: frame.dither,
+      // background intermediate = the final composite (same pixels as Image)
+      background: imageClone,
       image: imageClone,
     };
+    retire(prev?.post);
+    retire(prev?.dither);
     retire(prev?.background);
     retire(prev?.image);
     flushStale();
@@ -77,7 +82,7 @@ const stopError = renderClient.onError((e) => (error.value = e));
 function renderFull(): void {
   renderClient.request(state.config, {
     dims: PREVIEW_DIMS,
-    outputs: showEditor.value ? ["background", "image"] : ["image"],
+    outputs: showEditor.value ? ["post", "dither", "image"] : ["image"],
     geo: showEditor.value,
   });
 }
@@ -122,7 +127,7 @@ watch(showEditor, () => renderFull());
 function onDraft(slice: StageSlice, values: Record<string, unknown>): void {
   renderClient.request({ ...state.config, [slice]: values } as typeof state.config, {
     dims: DRAFT_DIMS,
-    outputs: ["background", "image"],
+    outputs: ["post", "dither", "image"],
     draft: true,
   });
 }

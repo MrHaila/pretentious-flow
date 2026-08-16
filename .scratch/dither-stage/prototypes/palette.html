@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Answers dither-stage ticket 02: which palette
+     treatment ships? (a) 1-bit black/white, (b) 1-bit paired ink/paper derived
+     from Background hue+lightness, (d) keep rendered colors (per-channel
+     quantization + ordered dither).
+     Chain per ticket 01: lines → post FX on transparent ink (rough approx:
+     bloom threshold on premultiplied luminance, tone on premult rgb) →
+     downsample to grid (area avg vs nearest) → ordered dither → nearest
+     upscale → composite over clean paper (never dithered).
+     Blue noise here is a crude runtime-approximated texture (high-pass white
+     noise + histogram equalization) — production would use the real
+     blue-noise PNG; close enough to judge palette treatments.
+     Double-click to run. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dither palette prototype — pretentious-flow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101014; color: #ddd; font: 13px ui-monospace, Menlo, monospace; display: flex; height: 100vh; overflow: hidden; }
+  #panel { width: 270px; padding: 14px; overflow-y: auto; background: #17171c; border-right: 1px solid #2a2a32; flex-shrink: 0; }
+  #panel h1 { font-size: 13px; margin: 0 0 10px; color: #8bf; font-weight: 600; }
+  .group { border-top: 1px solid #26262e; padding: 10px 0; }
+  .group > .label { color: #888; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 48px; text: right; text-align: right; color: #8bf; }
+  input[type=range] { width: 120px; }
+  input[type=checkbox] { accent-color: #4a7a9e; }
+  select, button { font: inherit; background: #22222a; color: #ddd; border: 1px solid #3a3a44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover { background: #2c2c36; }
+  #stage { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .tile { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .tile .cap { color: #888; font-size: 11px; margin-bottom: 4px; }
+  .tile .cap b { color: #cfe8ff; }
+  .tile canvas { width: 100%; flex: 1; min-height: 0; object-fit: contain; image-rendering: pixelated; background: #050507; border: 1px solid #2a2a32; }
+  #swatches { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+  .sw { width: 40px; height: 18px; border: 1px solid #3a3a44; border-radius: 3px; }
+  .swl { font-size: 10px; color: #888; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Dither palette prototype</h1>
+
+  <div class="group">
+    <div class="label">Dither</div>
+    <div class="row"><label>grid px @5120</label><input type="range" id="cellpx" min="2" max="32" step="1" value="8"><output id="o-cellpx"></output></div>
+    <div class="row"><label>algo</label><select id="algo"><option value="bayer">bayer 8×8</option><option value="blue">blue noise</option></select></div>
+    <div class="row"><label>downsample</label><select id="ds"><option value="area">area avg</option><option value="nearest">nearest</option></select></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Background (paper)</div>
+    <div class="row"><label>hue</label><input type="range" id="hue" min="0" max="360" step="1" value="230"><output id="o-hue"></output></div>
+    <div class="row"><label>lightness %</label><input type="range" id="bgL" min="2" max="60" step="0.5" value="8"><output id="o-bgL"></output></div>
+    <div class="row"><label>(b) ink lightness %</label><input type="range" id="inkL" min="2" max="40" step="0.5" value="8"><output id="o-inkL"></output></div>
+    <div class="row"><label>(b) ink hue offset°</label><input type="range" id="inkH" min="-180" max="180" step="5" value="0"><output id="o-inkH"></output></div>
+    <div id="swatches">
+      <div class="sw" id="swPaper" title="paper (b)"></div><span class="swl">paper</span>
+      <div class="sw" id="swInk" title="ink (b)"></div><span class="swl">ink</span>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="label">Keep colors (d)</div>
+    <div class="row"><label>levels / channel</label><input type="range" id="levels" min="2" max="8" step="1" value="3"><output id="o-levels"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Post on ink (rough)</div>
+    <div class="row"><label>bloom</label><input type="checkbox" id="bloom-on" checked></div>
+    <div class="row"><label>tone</label><input type="checkbox" id="tone-on" checked></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Line context</div>
+    <div class="row"><label>line count</label><input type="range" id="count" min="50" max="800" step="25" value="200"><output id="o-count"></output></div>
+    <div class="row"><label>opacity</label><input type="range" id="opacity" min="0.02" max="1" step="0.02" value="0.7"><output id="o-opacity"></output></div>
+  </div>
+
+  <div class="group">
+    <div class="label">Determinism</div>
+    <div class="row"><label>seed</label><input type="text" id="seed" value="pretentious" style="width:110px;background:#22222a;color:#ddd;border:1px solid #3a3a44;border-radius:4px;padding:3px 6px"></div>
+    <button style="width:100%;margin-top:6px;padding:6px" id="reroll">reroll seed</button>
+  </div>
+
+  <div class="group">
+    <div class="label">Readout</div>
+    <div id="stats" style="color:#888;font-size:11px"></div>
+  </div>
+</div>
+<div id="stage">
+  <div class="tile"><div class="cap"><b>(a) 1-bit mono</b> — black ink / white paper</div><canvas id="ca"></canvas></div>
+  <div class="tile"><div class="cap"><b>(b) 1-bit paired</b> — ink + paper from background</div><canvas id="cb"></canvas></div>
+  <div class="tile"><div class="cap"><b>(d) keep colors</b> — per-channel quantize</div><canvas id="cd"></canvas></div>
+</div>
+
+<script>
+'use strict';
+function hashSeed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeValueNoise(rand){
+  const N=256,g=new Float32Array(N*N);for(let i=0;i<g.length;i++)g[i]=rand()*2-1;
+  const fade=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+t*(b-a);
+  const at=(ix,iy)=>g[((iy%N+N)%N)*N+((ix%N+N)%N)];
+  return (x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);x-=ix;y-=iy;
+    const u=fade(x),v=fade(y);
+    return lerp(lerp(at(ix,iy),at(ix+1,iy),u),lerp(at(ix,iy+1),at(ix+1,iy+1),u),v)};
+}
+function hslToRgb(h,s,l){ // h 0..360, s/l 0..100 -> [r,g,b] 0..255
+  s/=100;l/=100;
+  const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l);
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
+  return [Math.round(f(0)*255),Math.round(f(8)*255),Math.round(f(4)*255)];
+}
+
+const S={cellpx:8,algo:'bayer',ds:'area',
+         hue:230,bgL:8,inkL:8,inkH:0,levels:3,
+         bloomOn:true,toneOn:true,
+         count:200,opacity:0.7,wmax:12,seed:'pretentious'};
+
+// ---- settled line pipeline (from post.html prototype), fg at tile res
+function buildField(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':field'));
+  const base=makeValueNoise(rand);
+  return (x,y)=>{let a=0,amp=1,f=3,tot=0;
+    for(let o=0;o<2;o++){a+=base(x*f,y*f)*amp;tot+=amp;amp*=0.65;f*=2}
+    return a/tot*Math.PI};
+}
+function buildColorMap(cfg){
+  const rand=mulberry32(hashSeed(cfg.seed+':color'));
+  const n=makeValueNoise(rand);
+  return (x,y)=>(210+((n(x*2,y*2)+1)/2)*120)%360;
+}
+function maskFactor(x,y){
+  const ax=1.15;let dx=(x-0.5)*ax,dy=y-0.5;
+  const d=Math.sqrt(dx*dx+dy*dy)/0.45;
+  const t=(d-0.5)/0.5,u=Math.min(Math.max(t,0),1);
+  return 1-u*u*(3-2*u);
+}
+function buildLines(cfg,field){
+  const rand=mulberry32(hashSeed(cfg.seed+':seeds'));
+  const maskRand=mulberry32(hashSeed(cfg.seed+':mask'));
+  const step=0.0015,maxsteps=200,lines=[];
+  for(let i=0;i<cfg.count;i++){
+    const s={x:rand(),y:rand()};
+    const halfA=[{x:s.x,y:s.y}],halfB=[];
+    for(const dir of [1,-1]){
+      let x=s.x,y=s.y;const pts=dir===1?halfA:halfB;
+      for(let k=0;k<maxsteps;k++){
+        const a=field(x,y);
+        x+=Math.cos(a)*step*dir;y+=Math.sin(a)*step*dir;
+        if(x<0||x>1||y<0||y>1)break;
+        pts.push({x,y});
+      }
+    }
+    halfB.reverse();
+    const pts=halfB.concat(halfA);
+    const n=pts.length;if(n<3)continue;
+    const seedIdx=halfB.length;
+    if(maskFactor(pts[seedIdx].x,pts[seedIdx].y)<0.97)continue;
+    const thr=maskRand()*0.35;
+    let lo=seedIdx,hi=seedIdx;
+    while(lo>0&&maskFactor(pts[lo-1].x,pts[lo-1].y)>=thr)lo--;
+    while(hi<n-1&&maskFactor(pts[hi+1].x,pts[hi+1].y)>=thr)hi++;
+    const cut=pts.slice(lo,hi+1);
+    const nW=cut.length,newSeed=seedIdx-lo;
+    if(nW<3)continue;
+    const widths=cut.map((_,j)=>{
+      const t=Math.abs(j-newSeed)/Math.max(newSeed,nW-1-newSeed);
+      return cfg.wmax*(1-t);
+    });
+    lines.push({pts:cut,widths,start:cut[0]});
+  }
+  return lines;
+}
+
+// ---- threshold textures
+function bayer8(){
+  let m=[[0]];
+  while(m.length<8){
+    const s=m.length,r=[];
+    for(let i=0;i<s*2;i++)r.push(new Array(s*2).fill(0));
+    for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+      const v=m[y][x]*4;
+      r[2*y][2*x]=v; r[2*y][2*x+1]=v+2; r[2*y+1][2*x]=v+3; r[2*y+1][2*x+1]=v+1;
+    }
+    m=r;
+  }
+  return m; // threshold = (m[y][x]+0.5)/64
+}
+const BAYER=bayer8();
+function makeBlueNoise(seed){
+  const N=128,rand=mulberry32(hashSeed(seed+':bluenoise'));
+  const buf=new Float32Array(N*N);
+  for(let i=0;i<buf.length;i++)buf[i]=rand();
+  const hp=new Float32Array(buf);
+  for(const r of [2,5,11]){
+    const tmp=new Float32Array(N*N),lo=new Float32Array(N*N);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){let s=0;for(let i=-r;i<=r;i++)s+=buf[y*N+((x+i+N)%N)];tmp[y*N+x]=s/(2*r+1);}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){let s=0;for(let i=-r;i<=r;i++)s+=tmp[((y+i+N)%N)*N+x];lo[y*N+x]=s/(2*r+1);}
+    for(let i=0;i<buf.length;i++)hp[i]-=lo[i];
+  }
+  const idx=[...hp.keys()].sort((a,b)=>hp[a]-hp[b]);
+  const out=new Uint8Array(N*N);
+  for(let rank=0;rank<idx.length;rank++)out[idx[rank]]=Math.round(rank*255/(idx.length-1));
+  return out;
+}
+const BLUE=makeBlueNoise('pretentious');
+
+function thresholdAt(gx,gy){
+  if(S.algo==='bayer')return (BAYER[gy&7][gx&7]+0.5)/64;
+  return (BLUE[(gy&127)*128+(gx&127)]+0.5)/255;
+}
+
+// ---- shared fg render + rough post-on-lines
+const TW=1280,TH=720;
+const fg=document.createElement('canvas');fg.width=TW;fg.height=TH;
+function renderFg(){
+  const c=fg.getContext('2d');
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,TW,TH);
+  const field=buildField(S),cmap=buildColorMap(S),lines=buildLines(S,field);
+  const scaleX=TW/5120;
+  c.globalCompositeOperation='lighter';c.lineCap='round';c.globalAlpha=S.opacity;
+  for(const L of lines){
+    c.strokeStyle=`hsl(${cmap(L.start.x,L.start.y)} 70% 60%)`;
+    for(let i=0;i<L.pts.length-1;i++){
+      const wd=(L.widths[i]+L.widths[i+1])/2*scaleX;
+      if(wd<=0.05)continue;
+      c.lineWidth=wd;
+      c.beginPath();c.moveTo(L.pts[i].x*TW,L.pts[i].y*TH);c.lineTo(L.pts[i+1].x*TW,L.pts[i+1].y*TH);c.stroke();
+    }
+  }
+  c.globalCompositeOperation='source-over';c.globalAlpha=1;
+  return lines.length;
+}
+function applyPostOnInk(){
+  const fc=fg.getContext('2d');
+  // bloom: half-res bright pass on premultiplied luminance, canvas blur, add back
+  if(S.bloomOn){
+    const bw=TW/2,bh=TH/2;
+    const b1=document.createElement('canvas');b1.width=bw;b1.height=bh;
+    const b1c=b1.getContext('2d');
+    b1c.drawImage(fg,0,0,bw,bh);
+    const img=b1c.getImageData(0,0,bw,bh),d=img.data;
+    for(let i=0;i<d.length;i+=4){
+      const l=(d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)/255;
+      const k=l>0.58?1:0;
+      d[i]*=k;d[i+1]*=k;d[i+2]*=k;d[i+3]*=k;
+    }
+    b1c.putImageData(img,0,0);
+    const b2=document.createElement('canvas');b2.width=bw;b2.height=bh;
+    const b2c=b2.getContext('2d');
+    b2c.filter='blur(4px)';
+    b2c.drawImage(b1,0,0);
+    fc.globalCompositeOperation='lighter';
+    fc.globalAlpha=0.5;
+    fc.drawImage(b2,0,0,TW,TH);
+    fc.globalAlpha=1;fc.globalCompositeOperation='source-over';
+  }
+  // tone: contrast around pivot on premultiplied rgb
+  if(S.toneOn){
+    const img=fc.getImageData(0,0,TW,TH),d=img.data;
+    const c=1.25,p=0.5;
+    for(let i=0;i<d.length;i+=4){
+      for(const ch of [0,1,2]){
+        let v=d[i+ch]/255;
+        v=Math.max(0,Math.min(1,p+(v-p)*c));
+        d[i+ch]=Math.round(v*255);
+      }
+    }
+    fc.putImageData(img,0,0);
+  }
+}
+
+// ---- downsample fg to grid (premultiplied), then dither per treatment
+// grid cell count is scale-invariant: cells across = export width / cell px
+const Gw=()=>Math.max(2,Math.round(5120/S.cellpx));
+const Gh=()=>Math.max(2,Math.round(2880/S.cellpx));
+function gridPixels(){
+  const w=Gw(),h=Gh();
+  const src=fg.getContext('2d').getImageData(0,0,TW,TH).data;
+  // premultiply straight-alpha readback: box filtering premult space avoids edge halos
+  const pms=new Float32Array(TW*TH*4);
+  for(let i=0;i<TW*TH;i++){
+    const a=src[i*4+3]/255;
+    pms[i*4]=src[i*4]*a;pms[i*4+1]=src[i*4+1]*a;pms[i*4+2]=src[i*4+2]*a;pms[i*4+3]=a;
+  }
+  const out=new Float32Array(w*h*4);
+  if(S.ds==='nearest'){
+    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
+      const sx=Math.min(TW-1,Math.floor((gx+0.5)*TW/w));
+      const sy=Math.min(TH-1,Math.floor((gy+0.5)*TH/h));
+      const si=(sy*TW+sx)*4,di=(gy*w+gx)*4;
+      for(let k=0;k<4;k++)out[di+k]=pms[si+k];
+    }
+  } else {
+    // prefix sums for exact box average per cell (premultiplied)
+    const P=new Float64Array((TW+1)*(TH+1)*4);
+    for(let y=0;y<TH;y++){
+      let rowsum=[0,0,0,0];
+      for(let x=0;x<TW;x++){
+        const si=((y*TW)+x)*4;
+        for(let k=0;k<4;k++)rowsum[k]+=pms[si+k];
+        const pi=((y+1)*(TW+1)+(x+1))*4;
+        for(let k=0;k<4;k++)P[pi+k]=P[(y*(TW+1)+(x+1))*4+k]+rowsum[k];
+      }
+    }
+    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
+      const x0=Math.floor(gx*TW/w),x1=Math.max(x0+1,Math.floor((gx+1)*TW/w));
+      const y0=Math.floor(gy*TH/h),y1=Math.max(y0+1,Math.floor((gy+1)*TH/h));
+      const n=(x1-x0)*(y1-y0),di=(gy*w+gx)*4;
+      for(let k=0;k<4;k++){
+        const s=P[(y1*(TW+1)+x1)*4+k]-P[(y0*(TW+1)+x1)*4+k]-P[(y1*(TW+1)+x0)*4+k]+P[(y0*(TW+1)+x0)*4+k];
+        out[di+k]=s/n;
+      }
+    }
+  }
+  return {w,h,px:out};
+}
+
+// treatments write an ImageData at grid res (premultiplied ink, alpha=dot)
+const gridCv=document.createElement('canvas');
+function dither1bit(px,w,h,ink){
+  const img=new ImageData(w,h),d=img.data;
+  for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
+    const gi=(gy*w+gx)*4,di=gi;
+    const t=thresholdAt(gx,gy);
+    if(px[gi+3]>t){d[di]=ink[0];d[di+1]=ink[1];d[di+2]=ink[2];d[di+3]=255;}
+  }
+  return img;
+}
+function ditherColors(px,w,h,n){
+  const img=new ImageData(w,h),d=img.data;
+  for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
+    const gi=(gy*w+gx)*4,di=gi;
+    const t=thresholdAt(gx,gy);
+    // coverage (alpha) is NOT dithered: ordered-dithering near-zero coverage
+    // (bloom halos, bg) sprays stray dots on the paper — bug found in review.
+    const a=px[gi+3];
+    d[di+3]=Math.round(a*255);
+    if(a>0){
+      // quantize premultiplied rgb, unpremultiply for straight-alpha ImageData
+      for(let k=0;k<3;k++){
+        const q=Math.min(n-1,Math.floor(px[gi+k]*(n-1)+t))/(n-1);
+        d[di+k]=Math.round(Math.min(1,q/a)*255);
+      }
+    }
+  }
+  return img;
+}
+
+// tile canvases are display-res; grid canvas is the small one upscaled with nearest
+function drawTile(bigCv,img,paper){
+  const c=bigCv.getContext('2d');
+  c.imageSmoothingEnabled=false;
+  c.fillStyle=`rgb(${paper[0]},${paper[1]},${paper[2]})`;
+  c.fillRect(0,0,TW,TH);
+  if(gridCv.width!==Gw()){gridCv.width=Gw();gridCv.height=Gh();}
+  gridCv.getContext('2d').putImageData(img,0,0);
+  c.drawImage(gridCv,0,0,TW,TH);
+}
+
+const tiles={a:document.getElementById('ca'),b:document.getElementById('cb'),d:document.getElementById('cd')};
+[tiles.a,tiles.b,tiles.d].forEach(cv=>{cv.width=TW;cv.height=TH;});
+
+function render(){
+  const t0=performance.now();
+  const nLines=renderFg();
+  applyPostOnInk();
+  const {w,h,px}=gridPixels();
+  const paperBg=hslToRgb(S.hue,30,S.bgL);
+  const inkB=hslToRgb((S.hue+S.inkH+360)%360,45,S.inkL);
+  drawTile(tiles.a,dither1bit(px,w,h,[0,0,0]),[255,255,255]);
+  drawTile(tiles.b,dither1bit(px,w,h,inkB),paperBg);
+  drawTile(tiles.d,ditherColors(px,w,h,S.levels),paperBg);
+  document.getElementById('stats').textContent=
+    `${nLines} lines · grid ${w}×${h} (${S.cellpx}px @5120 = ${(TW/w).toFixed(1)}px on this 1280 tile) · ${S.algo} · ${S.ds} · ${Math.round(performance.now()-t0)} ms`;
+  const sw=(id,rgb)=>{const el=document.getElementById(id);el.style.background=`rgb(${rgb})`};
+  sw('swPaper',paperBg);sw('swInk',inkB);
+}
+
+const $=id=>document.getElementById(id);
+function bind(id,key,fmt){const el=$(id),out=$('o-'+id);
+  const show=()=>{out.textContent=fmt(S[key])};el.value=S[key];show();
+  el.addEventListener('input',()=>{S[key]=parseFloat(el.value);show();render()});}
+const f0=v=>String(Math.round(v)),f1=v=>(+v).toFixed(1),f2=v=>(+v).toFixed(2);
+bind('cellpx','cellpx',f0);bind('hue','hue',f0);bind('bgL','bgL',f1);
+bind('inkL','inkL',f1);bind('inkH','inkH',f0);bind('levels','levels',f0);
+bind('count','count',f0);bind('opacity','opacity',f2);
+$('algo').addEventListener('change',e=>{S.algo=e.target.value;render()});
+$('ds').addEventListener('change',e=>{S.ds=e.target.value;render()});
+$('bloom-on').addEventListener('change',e=>{S.bloomOn=e.target.checked;render()});
+$('tone-on').addEventListener('change',e=>{S.toneOn=e.target.checked;render()});
+$('seed').addEventListener('change',e=>{S.seed=e.target.value;render()});
+$('reroll').addEventListener('click',()=>{S.seed=Math.random().toString(36).slice(2,10);$('seed').value=S.seed;render()});
+render();
+</script>
+</body>
+</html>

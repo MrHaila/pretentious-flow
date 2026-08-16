@@ -39,7 +39,13 @@ async function ensureRenderer(): Promise<GpuRenderer> {
 function geoRequest(config: Config, target: { width: number; height: number }) {
   const geo = runGeometry(config, cache);
   return {
-    req: { lines: geo.coloredLines, bg: config.background, post: config.post, target },
+    req: {
+      lines: geo.coloredLines,
+      bg: config.background,
+      post: config.post,
+      dither: config.dither,
+      target,
+    },
     geo,
   };
 }
@@ -47,18 +53,26 @@ function geoRequest(config: Config, target: { width: number; height: number }) {
 async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Promise<void> {
   const r = await ensureRenderer();
   const { req, geo } = geoRequest(msg.config, msg.dims);
-  const { image, background, stats, done } = r.renderToCanvases(req, msg.outputs);
+  const {
+    image,
+    post: postCanvas,
+    dither: ditherCanvas,
+    stats,
+    done,
+  } = r.renderToCanvases(req, msg.outputs);
   const gpuMs = await done;
   submits++;
   const imageBitmap = image.transferToImageBitmap();
-  const bgBitmap = background ? background.transferToImageBitmap() : null;
+  const postBitmap = postCanvas ? postCanvas.transferToImageBitmap() : null;
+  const ditherBitmap = ditherCanvas ? ditherCanvas.transferToImageBitmap() : null;
   const frame: FrameMsg = {
     type: "frame",
     version: msg.version,
     dims: msg.dims,
     tag: msg.tag,
     image: imageBitmap,
-    background: bgBitmap,
+    post: postBitmap,
+    dither: ditherBitmap,
     stats: { ...stats, gpuMs },
     geo: msg.geo
       ? {
@@ -70,7 +84,10 @@ async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Pr
         }
       : null,
   };
-  post(frame, bgBitmap ? [imageBitmap, bgBitmap] : [imageBitmap]);
+  const transfer = [imageBitmap];
+  if (postBitmap) transfer.push(postBitmap);
+  if (ditherBitmap) transfer.push(ditherBitmap);
+  post(frame, transfer);
 }
 
 async function handleExport(msg: Extract<WorkerRequest, { type: "export" }>): Promise<void> {

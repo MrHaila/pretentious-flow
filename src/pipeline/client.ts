@@ -102,7 +102,8 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
 
   const closeBitmaps = (frame: FrameMsg): void => {
     frame.image.close();
-    frame.background?.close();
+    frame.post?.close();
+    frame.dither?.close();
   };
 
   function onMessage(e: MessageEvent<WorkerResponse>): void {

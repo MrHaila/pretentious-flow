@@ -74,16 +74,8 @@ export const stageControls: StageControls[] = [
     ],
   },
   {
-    slice: "background",
-    title: "6 Background",
-    controls: [
-      { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
-      { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
-    ],
-  },
-  {
     slice: "post",
-    title: "7 Post",
+    title: "6 Post FX",
     controls: [
       {
         type: "range",
@@ -111,6 +103,28 @@ export const stageControls: StageControls[] = [
         step: 0.05,
       },
       { type: "range", key: "tonePivot", label: "tone pivot", min: 0.2, max: 0.8, step: 0.01 },
+    ],
+  },
+  {
+    slice: "dither",
+    title: "7 Dither",
+    controls: [
+      {
+        type: "select",
+        key: "algorithm",
+        label: "algorithm",
+        options: ["none", "bayer", "blueNoise"],
+      },
+      { type: "range", key: "grid", label: "grid", min: 0.05, max: 1, step: 0.05 },
+      { type: "range", key: "levels", label: "levels", min: 2, max: 16, step: 1 },
+    ],
+  },
+  {
+    slice: "background",
+    title: "8 Background",
+    controls: [
+      { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
+      { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
     ],
   },
 ];

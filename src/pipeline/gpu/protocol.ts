@@ -4,7 +4,7 @@ import type { Config, Dims } from "../schemas";
 
 /** Wire protocol between the render worker and the main-thread client. */
 
-export type RenderOutput = "background" | "image";
+export type RenderOutput = "post" | "dither" | "image";
 
 export interface RenderStats {
   instances: number;
@@ -61,7 +61,9 @@ export interface FrameMsg {
   /** Requester tag, echoed from the render request. */
   tag?: string;
   image: ImageBitmap;
-  background: ImageBitmap | null;
+  post: ImageBitmap | null;
+  /** Null when the Dither stage is off or its output was not requested. */
+  dither: ImageBitmap | null;
   stats: RenderStats;
   geo: GeometryPayload | null;
 }
