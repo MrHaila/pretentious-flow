@@ -2,13 +2,14 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
+import ExportMenu from "../components/ExportMenu.vue";
 import GpuWarning from "../components/GpuWarning.vue";
 import { renderClient, DRAFT_DIMS } from "../pipeline/client";
 import type { Intermediates } from "../pipeline/intermediates";
 import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
 import { displayBitmap } from "../lib/bitmap";
 import { getSnapshot, saveSnapshot } from "../snapshots/api";
-import { decodeConfigPayload } from "../snapshots/link";
+import { decodeConfigPayload, deepLinkUrl } from "../snapshots/link";
 import { loadConfig, reroll, setSeed, state } from "../state/store";
 
 const props = defineProps<{ name?: string }>();
@@ -17,6 +18,8 @@ const router = useRouter();
 const route = useRoute();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const exporting = ref(false);
+const copying = ref(false);
+const copied = ref(false);
 const saving = ref(false);
 const savedAs = ref<string | null>(null);
 const error = ref<string | null>(null);
@@ -144,6 +147,21 @@ async function exportPng(): Promise<void> {
   }
 }
 
+/** Copy a `?c=` deep link for the current config — mints and saves nothing. */
+async function copyLink(): Promise<void> {
+  copying.value = true;
+  copied.value = false;
+  error.value = null;
+  try {
+    await navigator.clipboard.writeText(await deepLinkUrl(state.config));
+    copied.value = true;
+  } catch (e) {
+    error.value = String(e);
+  } finally {
+    copying.value = false;
+  }
+}
+
 async function save(): Promise<void> {
   saving.value = true;
   error.value = null;
@@ -195,9 +213,7 @@ onBeforeUnmount(() => {
       <button data-testid="save" :disabled="saving" @click="save">
         {{ saving ? "saving…" : "Save snapshot" }}
       </button>
-      <button data-testid="export" :disabled="exporting" @click="exportPng">
-        {{ exporting ? "exporting…" : "Export 5120×2880 PNG" }}
-      </button>
+      <ExportMenu :exporting="exporting" :copying="copying" :copied="copied" @export="exportPng" @copy-link="copyLink" />
     </header>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="canvas-wrap">

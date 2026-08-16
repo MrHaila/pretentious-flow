@@ -115,16 +115,43 @@ test("export yields a 5120×2880 PNG download", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("snapshot-card").first().click();
   await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("export").click();
+  await expect(page.getByTestId("export-popover")).toBeVisible();
   // the download filename carries the loaded Snapshot's name
   const name = ((await page.getByTestId("title").textContent()) ?? "").trim();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByTestId("export").click(),
+    page.getByTestId("export-png").click(),
   ]);
   const path = await download.path();
   expect(path).toBeTruthy();
   expect(pngDims(path!)).toEqual({ width: 5120, height: 2880 });
   expect(download.suggestedFilename()).toBe(`pretentious-flow-${name}-5120x2880.png`);
+});
+
+test.describe("export popover", () => {
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("copy link confirms, dismisses cleanly, link renders", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("snapshot-card").first().click();
+    await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId("export").click();
+    await expect(page.getByTestId("export-popover")).toBeVisible();
+    await page.getByTestId("copy-link").click();
+    await expect(page.getByTestId("copy-link")).toContainText("link copied", { timeout: 5_000 });
+    const url = (await page.evaluate(() => navigator.clipboard.readText())).trim();
+    expect(url).toMatch(/^https?:\/\/.+\/#\/view\/[a-z-]+\?c=[A-Za-z0-9_-]+$/);
+    // outside click dismisses the popover without side effects
+    await page.mouse.click(640, 500);
+    await expect(page.getByTestId("export-popover")).toHaveCount(0);
+    // the copied deep link renders the same artwork as an unsaved import
+    // (reload: a hash-only goto on the live page never remounts the viewer)
+    await page.goto(url);
+    await page.reload();
+    await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("imported-hint")).toBeVisible();
+  });
 });
 
 test("a ?c= deep link renders the shared config with an imported hint", async ({ page }) => {

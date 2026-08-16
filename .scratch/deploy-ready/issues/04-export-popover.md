@@ -6,11 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] Export button opens popover with exactly two actions
-- [ ] "Download PNG" produces the same full-res PNG as the current single-purpose button
-- [ ] "Copy link" puts a working `?c=` deep link for the current config on the clipboard
-- [ ] Busy state disables re-triggering while export/copy is in flight
-- [ ] Copy success shows confirmation feedback
-- [ ] Popover dismisses cleanly (outside click / explicit close) without side effects
+- [x] Export button opens popover with exactly two actions
+- [x] "Download PNG" produces the same full-res PNG as the current single-purpose button
+- [x] "Copy link" puts a working `?c=` deep link for the current config on the clipboard
+- [x] Busy state disables re-triggering while export/copy is in flight
+- [x] Copy success shows confirmation feedback
+- [x] Popover dismisses cleanly (outside click / explicit close) without side effects
 
 ## Comments
+
+- `src/components/ExportMenu.vue` (presentational; Viewer owns exportPng/copyLink via deepLinkUrl). Busy/disabled states, "link copied" confirmation, outside-click + Escape dismiss. e2e: popover copy→clipboard→renders + export download updated in `app.spec.ts`.
