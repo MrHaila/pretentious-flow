@@ -1,5 +1,7 @@
 # Dither Stage — implementation-ready spec
 
+**Status: removed.** Implemented 2026-08-16 (commit 92c3f40), removed 2026-08-17 after playtesting — the dithered look was good on black & white but the color versions did not look good enough. The composite-last chain and Post FX semantics shipped in the same commit were kept (docs/adr/0002). Nothing in the app references this stage. Kept as a record; do not implement as-is.
+
 Assembled from tickets 01–06 (+ research/blue-noise-gpu.md, prototypes/palette.html).
 Ratified with the user 2026-08-16. Hand to `/implement`.
 
