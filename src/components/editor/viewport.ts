@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import type { Pt } from "../../lib/types";
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 16;
@@ -71,4 +72,18 @@ export function fit(): void {
 /** 100% render: one native preview pixel per CSS pixel. */
 export function zoom100(nativeWidth: number): void {
   setZoom(nativeWidth / viewport.paneWidth);
+}
+
+/**
+ * Field coords [0,1]² of a pointer position over a stage pane — the inverse
+ * of the panes' shared canvas placement (width = zoom·pane, centered, panned).
+ */
+export function paneToField(clientX: number, clientY: number, pane: HTMLElement): Pt {
+  const rect = pane.getBoundingClientRect();
+  const w = rect.width * viewport.zoom;
+  const h = rect.height * viewport.zoom;
+  return {
+    x: (clientX - rect.x - rect.width / 2) / w + 0.5 + viewport.panX,
+    y: (clientY - rect.y - rect.height / 2) / h + 0.5 + viewport.panY,
+  };
 }

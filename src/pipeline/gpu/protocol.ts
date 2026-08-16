@@ -19,6 +19,7 @@ export interface GeometryPayload {
   seedPoints: Pt[];
   lines: Line[];
   maskedLines: Line[];
+  reflowedLines: Line[];
   coloredLines: Line[];
 }
 

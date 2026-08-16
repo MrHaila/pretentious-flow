@@ -24,6 +24,27 @@ export interface MaskConfig extends MaskShapeConfig {
   originCull: number; // drop lines whose origin mask factor falls below this
 }
 
+export interface ReflowAttractor {
+  x: number; // normalized [0,1]
+  y: number; // normalized [0,1]
+  radius: number; // influence radius, fraction of canvas min dimension
+  strength: number; // signed; negative = repel (outward spiral)
+  swirl: number; // [-1, 1]; |value| = tangential share, sign = chirality
+}
+
+export interface ReflowConfig {
+  attractors: ReflowAttractor[];
+}
+
+/** Demo default: one attractor at the image center (first load + legacy backfill). */
+export const DEFAULT_ATTRACTOR: ReflowAttractor = {
+  x: 0.5,
+  y: 0.5,
+  radius: 0.2,
+  strength: 1,
+  swirl: 0.6,
+};
+
 export interface ColoringConfig {
   hueBase: number; // degrees
   hueRange: number; // degrees
@@ -60,6 +81,7 @@ export interface Config {
   seedPoints: SeedPointsConfig;
   pathTracing: PathTracingConfig;
   mask: MaskConfig;
+  reflow: ReflowConfig;
   coloring: ColoringConfig;
   background: BackgroundConfig;
   post: PostConfig;
@@ -76,3 +98,7 @@ export type StageSlice = Exclude<keyof Config, "seed" | "subSeeds">;
 export const EXPORT_DIMS: Dims = { width: 5120, height: 2880 };
 export const PREVIEW_DIMS: Dims = { width: 2560, height: 1440 };
 export const THUMB_DIMS: Dims = { width: 640, height: 360 };
+
+/** Width/height of every raster the pipeline renders — aspect-scaled distances
+ * (Mask circles, Attractor influence) divide x by this to stay true circles. */
+export const CANVAS_ASPECT = EXPORT_DIMS.width / EXPORT_DIMS.height;

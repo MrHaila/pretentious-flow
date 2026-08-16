@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { deriveRng } from "../lib/rng";
+import { randomAttractors } from "../components/editor/attractors";
 import {
   categorySlices,
   defaultConfig,
@@ -30,10 +32,19 @@ describe("randomConfig", () => {
     const base = defaultConfig();
     const cfg = randomConfig();
     const changed = (
-      ["flowField", "seedPoints", "pathTracing", "mask", "coloring", "background", "post"] as const
+      [
+        "flowField",
+        "seedPoints",
+        "pathTracing",
+        "mask",
+        "reflow",
+        "coloring",
+        "background",
+        "post",
+      ] as const
     ).filter((slice) => JSON.stringify(cfg[slice]) !== JSON.stringify(base[slice]));
     // each slice has many knobs — the odds of ALL stages landing on defaults are nil
-    expect(changed.length).toBe(7);
+    expect(changed.length).toBe(8);
   });
 
   it("produces distinct configs on repeated calls (new randomness each time)", () => {
@@ -47,6 +58,7 @@ describe("reroll", () => {
     "seedPoints",
     "pathTracing",
     "mask",
+    "reflow",
     "coloring",
     "background",
     "post",
@@ -54,6 +66,14 @@ describe("reroll", () => {
 
   it("maps every editor stage to exactly one category", () => {
     expect(Object.values(categorySlices).flat().sort()).toEqual([...ALL_SLICES].sort());
+  });
+
+  it("flow reroll derives the reflow attractor list from the fresh flow sub-seed", () => {
+    state.config = randomConfig();
+    reroll("flow");
+    const sub = state.config.subSeeds.flow;
+    // the list is a pure function of the new sub-seed (spec §7)
+    expect(state.config.reflow).toEqual(randomAttractors(deriveRng(sub, "reflow")));
   });
 
   for (const category of ["flow", "color", "post"] as SubSeedCategory[]) {

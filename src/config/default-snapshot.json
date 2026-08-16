@@ -28,6 +28,9 @@
     "endVariance": 0.35,
     "originCull": 0.97
   },
+  "reflow": {
+    "attractors": [{ "x": 0.5, "y": 0.5, "radius": 0.2, "strength": 1, "swirl": 0.6 }]
+  },
   "coloring": {
     "hueBase": 210,
     "hueRange": 120,

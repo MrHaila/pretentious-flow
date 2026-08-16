@@ -16,6 +16,7 @@ const config: Config = {
   },
   seedPoints: { count: 50 },
   pathTracing: { maxWidth: 12 },
+  reflow: { attractors: [] },
   mask: {
     shape: "oval",
     size: 0.45,

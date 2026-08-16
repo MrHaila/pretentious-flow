@@ -66,6 +66,7 @@ async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Pr
           seedPoints: geo.seedPoints,
           lines: geo.lines,
           maskedLines: geo.maskedLines,
+          reflowedLines: geo.reflowedLines,
           coloredLines: geo.coloredLines,
         }
       : null,

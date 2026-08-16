@@ -8,12 +8,13 @@ function sequenceRng(values: number[]): () => number {
 }
 
 describe("stageControls", () => {
-  it("covers all seven stages in pipeline order", () => {
+  it("covers all eight stages in pipeline order", () => {
     expect(stageControls.map((s) => s.slice)).toEqual([
       "flowField",
       "seedPoints",
       "pathTracing",
       "mask",
+      "reflow",
       "coloring",
       "background",
       "post",
@@ -41,6 +42,7 @@ describe("stageControls", () => {
         endVariance: 0.35,
         originCull: 0.97,
       },
+      reflow: { attractors: [] },
       coloring: {
         hueBase: 210,
         hueRange: 120,

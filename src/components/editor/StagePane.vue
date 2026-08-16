@@ -1,16 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { panBy, viewport } from "./viewport";
+import type { Pt } from "../../lib/types";
+import { panBy, paneToField, viewport } from "./viewport";
+
+/**
+ * Optional pane-local interaction (Re-flow attractor dragging): `onDown`
+ * receives the press in field coords and claims it by returning true, after
+ * which moves/ups route to the interaction instead of viewport panning.
+ */
+export interface PaneInteraction {
+  onDown(field: Pt): boolean;
+  onMove(field: Pt): void;
+  onUp(): void;
+}
 
 const props = defineProps<{
   draw: (ctx: CanvasRenderingContext2D) => void;
   nativeWidth: number;
   nativeHeight: number;
+  interaction?: PaneInteraction;
 }>();
 
 const paneRef = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const dragging = ref(false);
+const interacting = ref(false);
 
 const canvasStyle = computed(() => ({
   width: `${viewport.zoom * 100}%`,
@@ -28,14 +42,26 @@ let observer: ResizeObserver | undefined;
 let lastX = 0;
 let lastY = 0;
 
+function field(e: PointerEvent): Pt {
+  return paneToField(e.clientX, e.clientY, paneRef.value!);
+}
+
 function onPointerDown(e: PointerEvent): void {
+  (e.target as Element).setPointerCapture(e.pointerId);
+  if (props.interaction && props.interaction.onDown(field(e))) {
+    interacting.value = true;
+    return;
+  }
   dragging.value = true;
   lastX = e.clientX;
   lastY = e.clientY;
-  (e.target as Element).setPointerCapture(e.pointerId);
 }
 
 function onPointerMove(e: PointerEvent): void {
+  if (interacting.value) {
+    props.interaction?.onMove(field(e));
+    return;
+  }
   if (!dragging.value || !paneRef.value) return;
   panBy(e.clientX - lastX, e.clientY - lastY, paneRef.value.clientWidth);
   lastX = e.clientX;
@@ -43,6 +69,11 @@ function onPointerMove(e: PointerEvent): void {
 }
 
 function onPointerUp(): void {
+  if (interacting.value) {
+    interacting.value = false;
+    props.interaction?.onUp();
+    return;
+  }
   dragging.value = false;
 }
 
@@ -66,7 +97,7 @@ onUnmounted(() => {
   <div
     ref="paneRef"
     class="pane"
-    :class="{ dragging }"
+    :class="{ dragging: dragging || interacting }"
     data-testid="stage-pane"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"

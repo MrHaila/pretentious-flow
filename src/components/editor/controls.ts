@@ -60,8 +60,14 @@ export const stageControls: StageControls[] = [
     ],
   },
   {
+    slice: "reflow",
+    title: "5 Re-flow",
+    // list control pattern: the attractor list panel drives this slice
+    controls: [],
+  },
+  {
     slice: "coloring",
-    title: "5 Coloring",
+    title: "6 Coloring",
     controls: [
       { type: "range", key: "hueBase", label: "hue base", min: 0, max: 360, step: 5 },
       { type: "range", key: "hueRange", label: "hue range", min: 10, max: 360, step: 10 },
@@ -75,7 +81,7 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "background",
-    title: "6 Background",
+    title: "7 Background",
     controls: [
       { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
       { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
@@ -83,7 +89,7 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "post",
-    title: "7 Post",
+    title: "8 Post",
     controls: [
       {
         type: "range",

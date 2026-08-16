@@ -24,6 +24,9 @@ const base: Config = {
     endVariance: 0.35,
     originCull: 0.97,
   },
+  reflow: {
+    attractors: [{ x: 0.5, y: 0.5, radius: 0.2, strength: 1, swirl: 0.6 }],
+  },
   coloring: {
     hueBase: 210,
     hueRange: 120,
@@ -90,6 +93,7 @@ describe("downstream-only reruns", () => {
       "seedPoints",
       "lines",
       "maskedLines",
+      "reflowedLines",
       "coloredLines",
     ]);
     // identity, not just equality
@@ -118,7 +122,13 @@ describe("downstream-only reruns", () => {
     const cache = new PipelineCache();
     runGeometry(base, cache);
     const run = runGeometry({ ...base, flowField: { ...base.flowField, bend: 1.5 } }, cache);
-    expect(run.report.recomputed).toEqual(["field", "lines", "maskedLines", "coloredLines"]);
+    expect(run.report.recomputed).toEqual([
+      "field",
+      "lines",
+      "maskedLines",
+      "reflowedLines",
+      "coloredLines",
+    ]);
     expect(run.report.reused).toEqual(["seedPoints"]);
   });
 
@@ -134,6 +144,7 @@ describe("downstream-only reruns", () => {
       "seedPoints",
       "lines",
       "maskedLines",
+      "reflowedLines",
       "coloredLines",
     ]);
   });
@@ -142,14 +153,33 @@ describe("downstream-only reruns", () => {
     const cache = new PipelineCache();
     runGeometry(base, cache);
     const run = runGeometry({ ...base, seedPoints: { count: 120 } }, cache);
-    expect(run.report.recomputed).toEqual(["seedPoints", "lines", "maskedLines", "coloredLines"]);
+    expect(run.report.recomputed).toEqual([
+      "seedPoints",
+      "lines",
+      "maskedLines",
+      "reflowedLines",
+      "coloredLines",
+    ]);
     expect(run.report.reused).toEqual(["field"]);
   });
 
-  it("a mask knob change recomputes mask and coloring only", () => {
+  it("a mask knob change recomputes mask, reflow and coloring only", () => {
     const cache = new PipelineCache();
     runGeometry(base, cache);
     const run = runGeometry({ ...base, mask: { ...base.mask, softness: 0.3 } }, cache);
-    expect(run.report.recomputed).toEqual(["maskedLines", "coloredLines"]);
+    expect(run.report.recomputed).toEqual(["maskedLines", "reflowedLines", "coloredLines"]);
+  });
+
+  it("a reflow config change recomputes only reflow and coloring downstream", () => {
+    const cache = new PipelineCache();
+    runGeometry(base, cache);
+    const run = runGeometry(
+      {
+        ...base,
+        reflow: { attractors: [{ x: 0.5, y: 0.5, radius: 0.2, strength: 2, swirl: 0.6 }] },
+      },
+      cache,
+    );
+    expect(run.report.recomputed).toEqual(["reflowedLines", "coloredLines"]);
   });
 });

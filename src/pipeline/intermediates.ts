@@ -6,6 +6,7 @@ export type StageName =
   | "seedPoints"
   | "lines"
   | "maskedLines"
+  | "reflowedLines"
   | "coloredLines"
   | "background"
   | "image";
@@ -21,6 +22,7 @@ export interface Intermediates {
   seedPoints: Pt[];
   lines: Line[];
   maskedLines: Line[];
+  reflowedLines: Line[];
   coloredLines: Line[];
   background: ImageBitmap;
   image: ImageBitmap;
