@@ -1,0 +1,56 @@
+{
+  "name": "tortuous-leitmotif",
+  "createdAt": "2026-08-15T19:02:28.936Z",
+  "config": {
+    "seed": "tortuous-leitmotif",
+    "subSeeds": {
+      "flow": "yl1ejdfc",
+      "color": "wtojwp5f",
+      "post": "2ra4xfep"
+    },
+    "flowField": {
+      "noise": "value",
+      "scale": 2.1,
+      "bend": 1,
+      "octaves": 2,
+      "persistence": 0.65,
+      "angleOffsetDeg": 0
+    },
+    "seedPoints": {
+      "count": 120
+    },
+    "pathTracing": {
+      "maxWidth": 12
+    },
+    "mask": {
+      "shape": "oval",
+      "size": 0.4,
+      "aspect": 1.6,
+      "falloff": "linear",
+      "softness": 0.6,
+      "endVariance": 0.35,
+      "originCull": 0.91
+    },
+    "coloring": {
+      "hueBase": 225,
+      "hueRange": 190,
+      "mapScale": 1.1,
+      "saturation": 50,
+      "lightness": 55,
+      "widthBoost": 20,
+      "turnBoost": 75,
+      "turnSharpness": 7
+    },
+    "background": {
+      "hue": 230,
+      "lightness": 7
+    },
+    "post": {
+      "bloomIntensity": 0.54,
+      "bloomRadius": 11,
+      "bloomThreshold": 0.28,
+      "toneContrast": 1.1,
+      "tonePivot": 0.27
+    }
+  }
+}

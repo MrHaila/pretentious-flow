@@ -6,11 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] All 7 curated Snapshots copied into a bundled defaults directory, loaded via glob-import
-- [ ] Prod build with empty storage: gallery shows all 7 defaults, no errors
-- [ ] Dev build: gallery shows defaults + server snapshots, deduped by name (defaults lose ties)
-- [ ] Prod build with a saved local snapshot: gallery shows defaults + saved item
-- [ ] Snapshot cards render identically to how they looked in dev (deterministic thumbnails)
-- [ ] Removing/adding a JSON file in the defaults dir changes the gallery with no other edits
+- [x] All 7 curated Snapshots copied into a bundled defaults directory, loaded via glob-import
+- [x] Prod build with empty storage: gallery shows all 7 defaults, no errors
+- [x] Dev build: gallery shows defaults + server snapshots, deduped by name (defaults lose ties)
+- [x] Prod build with a saved local snapshot: gallery shows defaults + saved item
+- [x] Snapshot cards render identically to how they looked in dev (deterministic thumbnails)
+- [x] Removing/adding a JSON file in the defaults dir changes the gallery with no other edits
 
 ## Comments
+
+- `src/snapshots/defaults/` (7 JSONs, copied) + `defaults.ts` glob-import; merge in `api.listSnapshots`, fallback lookup in `api.getSnapshot` (backend wins ties). Tests: `defaults.test.ts`. "Empty storage"/"saved item" cases asserted by preview smoke spec (ticket 06).
