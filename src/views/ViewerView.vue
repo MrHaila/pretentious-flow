@@ -197,7 +197,9 @@ onBeforeUnmount(() => {
       <button data-testid="back" @click="router.push('/')">← Gallery</button>
       <span class="title" data-testid="title">
         {{ state.snapshotName ?? state.config.seed }}
-        <small v-if="imported" class="imported" data-testid="imported-hint">imported from link</small>
+        <small v-if="imported" class="imported" data-testid="imported-hint"
+          >imported from link</small
+        >
         <small v-if="savedAs"><span class="saved-label">saved as</span> {{ savedAs }}</small>
       </span>
       <span class="spacer" />
@@ -213,7 +215,13 @@ onBeforeUnmount(() => {
       <button data-testid="save" :disabled="saving" @click="save">
         {{ saving ? "saving…" : "Save snapshot" }}
       </button>
-      <ExportMenu :exporting="exporting" :copying="copying" :copied="copied" @export="exportPng" @copy-link="copyLink" />
+      <ExportMenu
+        :exporting="exporting"
+        :copying="copying"
+        :copied="copied"
+        @export="exportPng"
+        @copy-link="copyLink"
+      />
     </header>
     <p v-if="error" class="error">{{ error }}</p>
     <div class="canvas-wrap">

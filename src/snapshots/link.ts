@@ -20,7 +20,10 @@ export function base64UrlToBytes(payload: string): Uint8Array {
   return bytes;
 }
 
-async function pipe(bytes: Uint8Array, transform: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+async function pipe(
+  bytes: Uint8Array,
+  transform: CompressionStream | DecompressionStream,
+): Promise<Uint8Array> {
   // Uint8Array<ArrayBuffer> cast: BlobParts demand a non-shared backing buffer
   const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(transform);
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -44,7 +47,11 @@ export async function decodeConfigPayload(payload: string): Promise<Config | nul
   try {
     const json = await pipe(base64UrlToBytes(payload), new DecompressionStream("gzip"));
     const parsed: unknown = JSON.parse(new TextDecoder().decode(json));
-    if (typeof parsed !== "object" || parsed === null || typeof (parsed as { seed?: unknown }).seed !== "string") {
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      typeof (parsed as { seed?: unknown }).seed !== "string"
+    ) {
       return null;
     }
     return normalizeConfig(parsed as Record<string, unknown>);

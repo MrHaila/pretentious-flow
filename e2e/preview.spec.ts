@@ -33,7 +33,9 @@ function painted(page: Page): Promise<boolean> {
 
 const sharedConfig = JSON.parse(readFileSync("src/config/default-snapshot.json", "utf8"));
 
-test("bundled defaults fill the gallery on empty storage, with zero server calls", async ({ page }) => {
+test("bundled defaults fill the gallery on empty storage, with zero server calls", async ({
+  page,
+}) => {
   const apiCalls: string[] = [];
   page.on("request", (req) => {
     if (req.url().includes("/api/snapshots")) apiCalls.push(req.url());

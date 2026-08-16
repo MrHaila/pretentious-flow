@@ -1,18 +1,53 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../pipeline/schemas";
-import { base64UrlToBytes, bytesToBase64Url, decodeConfigPayload, encodeConfigPayload } from "./link";
+import {
+  base64UrlToBytes,
+  bytesToBase64Url,
+  decodeConfigPayload,
+  encodeConfigPayload,
+} from "./link";
 
 function config(overrides: Record<string, unknown> = {}): Config {
   return {
     seed: "first-light",
     subSeeds: { flow: "first-light:flow", color: "first-light:color", post: "first-light:post" },
-    flowField: { noise: "perlin", scale: 3, bend: 1.2, octaves: 3, persistence: 0.6, angleOffsetDeg: 15 },
+    flowField: {
+      noise: "perlin",
+      scale: 3,
+      bend: 1.2,
+      octaves: 3,
+      persistence: 0.6,
+      angleOffsetDeg: 15,
+    },
     seedPoints: { count: 420 },
     pathTracing: { maxWidth: 12 },
-    mask: { shape: "oval", size: 0.45, aspect: 1.15, falloff: "smoothstep", softness: 0.5, endVariance: 0.35, originCull: 0.97 },
-    coloring: { hueBase: 200, hueRange: 60, mapScale: 2, saturation: 70, lightness: 55, widthBoost: 0, turnBoost: 0, turnSharpness: 5 },
+    mask: {
+      shape: "oval",
+      size: 0.45,
+      aspect: 1.15,
+      falloff: "smoothstep",
+      softness: 0.5,
+      endVariance: 0.35,
+      originCull: 0.97,
+    },
+    coloring: {
+      hueBase: 200,
+      hueRange: 60,
+      mapScale: 2,
+      saturation: 70,
+      lightness: 55,
+      widthBoost: 0,
+      turnBoost: 0,
+      turnSharpness: 5,
+    },
     background: { hue: 230, lightness: 5.5 },
-    post: { bloomIntensity: 0.5, bloomRadius: 8, bloomThreshold: 0.6, toneContrast: 1, tonePivot: 0.5 },
+    post: {
+      bloomIntensity: 0.5,
+      bloomRadius: 8,
+      bloomThreshold: 0.6,
+      toneContrast: 1,
+      tonePivot: 0.5,
+    },
     ...overrides,
   } as Config;
 }
@@ -49,9 +84,9 @@ describe("config payload codec", () => {
   });
 
   it("rejects valid gzip of non-config JSON", async () => {
-    const stream = new Blob([new TextEncoder().encode('"just a string"')]).stream().pipeThrough(
-      new CompressionStream("gzip"),
-    );
+    const stream = new Blob([new TextEncoder().encode('"just a string"')])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip"));
     const gzipped = new Uint8Array(await new Response(stream).arrayBuffer());
     expect(await decodeConfigPayload(bytesToBase64Url(gzipped))).toBeNull();
   });
@@ -61,7 +96,14 @@ describe("config payload codec", () => {
     const legacy = config({
       rasterize: { scale: 2 },
       coloring: { hueBase: 10, hueRange: 20, mapScale: 1, saturation: 50, lightness: 40 },
-      post: { bloomIntensity: 1, bloomRadius: 4, bloomThreshold: 0.5, toneContrast: 1, tonePivot: 0.5, lineOpacity: 0.8 },
+      post: {
+        bloomIntensity: 1,
+        bloomRadius: 4,
+        bloomThreshold: 0.5,
+        toneContrast: 1,
+        tonePivot: 0.5,
+        lineOpacity: 0.8,
+      },
     }) as unknown as Record<string, unknown>;
     const decoded = (await decodeConfigPayload(
       await encodeConfigPayload(legacy as unknown as Config),

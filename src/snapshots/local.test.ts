@@ -71,7 +71,13 @@ describe("local snapshot backend", () => {
     const storage = memoryStorage();
     storage.setItem(
       STORAGE_KEY,
-      JSON.stringify([{ name: "luminous-light", createdAt: "2026-01-01T00:00:00Z", config: config("luminous-light") }]),
+      JSON.stringify([
+        {
+          name: "luminous-light",
+          createdAt: "2026-01-01T00:00:00Z",
+          config: config("luminous-light"),
+        },
+      ]),
     );
     // Math.random()=0 picks ADJECTIVES[0]="luminous", NOUNS[0]="light" → collision
     pinName();
