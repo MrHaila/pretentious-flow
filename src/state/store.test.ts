@@ -36,7 +36,6 @@ describe("randomConfig", () => {
       "coloring",
       "background",
       "post",
-      "dither",
     ] as const;
     // a single knob slice can land exactly on its default by chance
     // (pathTracing: 1/25) — redraw: one all-off-defaults draw must appear
@@ -64,30 +63,10 @@ describe("reroll", () => {
     "coloring",
     "background",
     "post",
-    "dither",
   ] as const;
 
   it("maps every editor stage to exactly one category", () => {
     expect(Object.values(categorySlices).flat().sort()).toEqual([...ALL_SLICES].sort());
-  });
-
-  it("dither rerolls with Post FX", () => {
-    expect(categorySlices.post).toEqual(["post", "dither"]);
-  });
-
-  it("reroll('post') randomizes the dither knobs within their control ranges", () => {
-    state.config = defaultConfig();
-    reroll("post");
-    const dither = state.config.dither;
-    // select may land on "none" — accepted; it must still be a listed option
-    expect(["none", "bayer", "blueNoise"]).toContain(dither.algorithm);
-    expect(dither.grid).toBeGreaterThanOrEqual(0.05);
-    expect(dither.grid).toBeLessThanOrEqual(1);
-    const steps = (dither.grid - 0.05) / 0.05;
-    expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6);
-    expect(Number.isInteger(dither.levels)).toBe(true);
-    expect(dither.levels).toBeGreaterThanOrEqual(2);
-    expect(dither.levels).toBeLessThanOrEqual(16);
   });
 
   for (const category of ["flow", "color", "post"] as SubSeedCategory[]) {

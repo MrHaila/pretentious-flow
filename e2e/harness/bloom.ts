@@ -35,7 +35,6 @@ function req(bloomIntensity: number): RenderRequest {
       toneContrast: 1, // identity tone: final = comp + bloom exactly
       tonePivot: 0.5,
     },
-    dither: { algorithm: "none", grid: 0.5, levels: 6 },
     target: DIMS,
   };
 }

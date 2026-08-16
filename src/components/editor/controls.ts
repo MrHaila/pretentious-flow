@@ -106,22 +106,8 @@ export const stageControls: StageControls[] = [
     ],
   },
   {
-    slice: "dither",
-    title: "7 Dither",
-    controls: [
-      {
-        type: "select",
-        key: "algorithm",
-        label: "algorithm",
-        options: ["none", "bayer", "blueNoise"],
-      },
-      { type: "range", key: "grid", label: "grid", min: 0.05, max: 1, step: 0.05 },
-      { type: "range", key: "levels", label: "levels", min: 2, max: 16, step: 1 },
-    ],
-  },
-  {
     slice: "background",
-    title: "8 Background",
+    title: "7 Background",
     controls: [
       { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
       { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },

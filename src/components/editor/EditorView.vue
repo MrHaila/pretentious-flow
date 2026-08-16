@@ -84,11 +84,6 @@ const drawPost = lazyDraw(
   () => [props.intermediates.post, state.config.background] as const,
   ([post, bg]) => paperPane(post, bg),
 );
-const drawDither = lazyDraw(
-  // real dither output when on, else the Post output while the stage is off
-  () => [props.intermediates.dither ?? props.intermediates.post, state.config.background] as const,
-  ([ink, bg]) => paperPane(ink, bg),
-);
 const drawBackground = lazyDraw(
   () => props.intermediates.background,
   // the final composite — same pixels as the Image; explicit target size:
@@ -104,7 +99,6 @@ const rows = computed(() => {
     mask: drawMasked,
     coloring: drawColored,
     post: drawPost,
-    dither: drawDither,
     background: drawBackground,
   };
   return stageControls.map((stage) => ({ stage, draw: draw[stage.slice]!.value }));

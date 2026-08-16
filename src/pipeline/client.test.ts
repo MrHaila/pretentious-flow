@@ -42,7 +42,6 @@ const config: Config = {
     toneContrast: 1.25,
     tonePivot: 0.5,
   },
-  dither: { algorithm: "none", grid: 0.5, levels: 6 },
   background: { hue: 230, lightness: 5.5 },
 };
 
@@ -81,7 +80,6 @@ function frame(version: number, bitmap = fakeBitmap()): FrameMsg {
     dims,
     image: bitmap,
     post: null,
-    dither: null,
     stats: { instances: 1, cpuMs: 1, submitMs: 1, gpuMs: 1 },
     geo: null,
   };
@@ -190,16 +188,15 @@ describe("request scheduling", () => {
     expect(seen).toEqual([2]);
   });
 
-  it("closes a stale dither bitmap alongside image and post", async () => {
+  it("closes a stale post bitmap alongside image", async () => {
     const { client, transport } = await booted();
     client.onFrame(() => {});
-    client.request(config, { dims, draft: true, outputs: ["post", "dither", "image"] }); // v1
+    client.request(config, { dims, draft: true, outputs: ["post", "image"] }); // v1
     client.request(config, { dims }); // v2 supersedes
-    const closes = [vi.fn(), vi.fn(), vi.fn()];
+    const closes = [vi.fn(), vi.fn()];
     transport.receive({
       ...frame(1, { close: closes[0] } as unknown as ImageBitmap),
       post: { close: closes[1] } as unknown as ImageBitmap,
-      dither: { close: closes[2] } as unknown as ImageBitmap,
     });
     for (const close of closes) expect(close).toHaveBeenCalled();
   });
@@ -258,9 +255,9 @@ describe("request scheduling", () => {
 
   it("passes outputs and geo flags through", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims, outputs: ["post", "dither", "image"], geo: true });
+    client.request(config, { dims, outputs: ["post", "image"], geo: true });
     const msg = transport.sent.at(-1) as Extract<WorkerRequest, { type: "render" }>;
-    expect(msg.outputs).toEqual(["post", "dither", "image"]);
+    expect(msg.outputs).toEqual(["post", "image"]);
     expect(msg.geo).toBe(true);
   });
 

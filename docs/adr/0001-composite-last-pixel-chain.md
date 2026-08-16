@@ -1,5 +1,8 @@
 # Composite last: the pixel chain is Coloring → Post FX → Dither → Background
 
+> The Dither stage was later removed (ADR 0002). Composite-last and the
+> premultiplied Post FX semantics below were retained.
+
 Post FX used to run on the finished composite, which meant bloom thresholds and
 the tone curve shaped the paper, and any dither stage would have dotted the
 background. We reordered unconditionally to composite-last — one pipeline shape,

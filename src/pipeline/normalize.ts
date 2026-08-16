@@ -3,8 +3,6 @@ import type { Config } from "./schemas";
 const DEFAULT_BACKGROUND = { hue: 230, lightness: 5.5 };
 /** Coloring glow knobs added after the first snapshots; 0/0 = off, gain 5. */
 const COLORING_DEFAULTS = { widthBoost: 0, turnBoost: 0, turnSharpness: 5 };
-/** Dither Stage added after the first snapshots; "none" = off. */
-const DEFAULT_DITHER = { algorithm: "none", grid: 0.5, levels: 6 };
 
 /**
  * Upgrade a legacy snapshot Config in place:
@@ -13,7 +11,6 @@ const DEFAULT_DITHER = { algorithm: "none", grid: 0.5, levels: 6 };
  * - `post.lineOpacity` (retired knob — lines now always composite at full
  *   opacity) stripped wherever found.
  * - missing Coloring glow knobs filled with their defaults.
- * - missing Dither slice backfilled with the off default.
  */
 export function normalizeConfig(raw: Record<string, unknown>): Config {
   const config = { ...raw } as Record<string, unknown>;
@@ -25,7 +22,6 @@ export function normalizeConfig(raw: Record<string, unknown>): Config {
     delete config.rasterize;
   }
   if (!config.background) config.background = { ...DEFAULT_BACKGROUND };
-  if (!config.dither) config.dither = { ...DEFAULT_DITHER };
   const post = config.post as Record<string, unknown> | undefined;
   if (post && "lineOpacity" in post) {
     const { lineOpacity: _retired, ...postRest } = post;

@@ -66,21 +66,6 @@ describe("normalizeConfig", () => {
     expect(coloring.turnSharpness).toBe(5);
   });
 
-  it("backfills a legacy snapshot without dither with the off default", () => {
-    const legacy = { seed: "pre-dither", post: { bloomIntensity: 0.5 } };
-    const config = normalizeConfig(legacy);
-    expect(config.dither).toEqual({ algorithm: "none", grid: 0.5, levels: 6 });
-  });
-
-  it("keeps an existing dither slice untouched", () => {
-    const snapshot = {
-      seed: "dithered",
-      dither: { algorithm: "bayer", grid: 0.3, levels: 10 },
-    };
-    const config = normalizeConfig(snapshot);
-    expect(config.dither).toEqual({ algorithm: "bayer", grid: 0.3, levels: 10 });
-  });
-
   it("does not mutate the input", () => {
     const legacy = { seed: "x", post: { background: "#000" }, rasterize: { opacity: 0.4 } };
     normalizeConfig(legacy as unknown as Record<string, unknown>);

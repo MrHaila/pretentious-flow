@@ -8,7 +8,7 @@ function sequenceRng(values: number[]): () => number {
 }
 
 describe("stageControls", () => {
-  it("covers all eight stages in pipeline order", () => {
+  it("covers all seven stages in pipeline order", () => {
     expect(stageControls.map((s) => s.slice)).toEqual([
       "flowField",
       "seedPoints",
@@ -16,16 +16,14 @@ describe("stageControls", () => {
       "mask",
       "coloring",
       "post",
-      "dither",
       "background",
     ]);
   });
 
-  it("numbers the pixel stages Post FX, Dither, Background last", () => {
+  it("numbers the pixel stages Post FX, Background last", () => {
     const titles = Object.fromEntries(stageControls.map((s) => [s.slice, s.title]));
     expect(titles.post).toBe("6 Post FX");
-    expect(titles.dither).toBe("7 Dither");
-    expect(titles.background).toBe("8 Background");
+    expect(titles.background).toBe("7 Background");
   });
 
   it("every control key exists in its config slice", () => {
@@ -66,7 +64,6 @@ describe("stageControls", () => {
         toneContrast: 1.25,
         tonePivot: 0.5,
       },
-      dither: { algorithm: "none", grid: 0.5, levels: 6 },
       background: { hue: 230, lightness: 5.5 },
     };
     for (const stage of stageControls) {
@@ -136,19 +133,6 @@ describe("randomizeSlice", () => {
   it("picks only listed select options", () => {
     const next = randomizeSlice("flowField", controlBySlice("flowField"), sequenceRng([0.99]));
     expect(["value", "perlin"]).toContain(next.noise);
-  });
-
-  it("dither randomize picks a listed algorithm — none included", () => {
-    const next = randomizeSlice(
-      "dither",
-      controlBySlice("dither"),
-      sequenceRng([0.0, 0.5, 0.5]),
-    ) as { algorithm: string; grid: number; levels: number };
-    expect(next.algorithm).toBe("none");
-    expect(next.grid).toBeGreaterThanOrEqual(0.05);
-    expect(next.grid).toBeLessThanOrEqual(1);
-    expect(next.levels).toBeGreaterThanOrEqual(2);
-    expect(next.levels).toBeLessThanOrEqual(16);
   });
 
   it("randomizes the background to a dark color within the lightness range", () => {

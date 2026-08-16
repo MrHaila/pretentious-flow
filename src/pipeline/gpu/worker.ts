@@ -43,7 +43,6 @@ function geoRequest(config: Config, target: { width: number; height: number }) {
       lines: geo.coloredLines,
       bg: config.background,
       post: config.post,
-      dither: config.dither,
       target,
     },
     geo,
@@ -53,18 +52,11 @@ function geoRequest(config: Config, target: { width: number; height: number }) {
 async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Promise<void> {
   const r = await ensureRenderer();
   const { req, geo } = geoRequest(msg.config, msg.dims);
-  const {
-    image,
-    post: postCanvas,
-    dither: ditherCanvas,
-    stats,
-    done,
-  } = r.renderToCanvases(req, msg.outputs);
+  const { image, post: postCanvas, stats, done } = r.renderToCanvases(req, msg.outputs);
   const gpuMs = await done;
   submits++;
   const imageBitmap = image.transferToImageBitmap();
   const postBitmap = postCanvas ? postCanvas.transferToImageBitmap() : null;
-  const ditherBitmap = ditherCanvas ? ditherCanvas.transferToImageBitmap() : null;
   const frame: FrameMsg = {
     type: "frame",
     version: msg.version,
@@ -72,7 +64,6 @@ async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Pr
     tag: msg.tag,
     image: imageBitmap,
     post: postBitmap,
-    dither: ditherBitmap,
     stats: { ...stats, gpuMs },
     geo: msg.geo
       ? {
@@ -86,7 +77,6 @@ async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Pr
   };
   const transfer = [imageBitmap];
   if (postBitmap) transfer.push(postBitmap);
-  if (ditherBitmap) transfer.push(ditherBitmap);
   post(frame, transfer);
 }
 

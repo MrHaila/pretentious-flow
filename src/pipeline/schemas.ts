@@ -48,12 +48,6 @@ export interface PostConfig {
   tonePivot: number;
 }
 
-export interface DitherConfig {
-  algorithm: "none" | "bayer" | "blueNoise"; // "none" = off; select-as-toggle
-  grid: number; // fraction of raster width; 0.05–1.0, step 0.05, default 0.5
-  levels: number; // quantization levels per channel; 2–16, step 1, default 6
-}
-
 /** The complete Config: everything that deterministically determines the Image. */
 export interface Config {
   seed: string;
@@ -68,7 +62,6 @@ export interface Config {
   mask: MaskConfig;
   coloring: ColoringConfig;
   post: PostConfig;
-  dither: DitherConfig;
   background: BackgroundConfig;
 }
 

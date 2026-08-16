@@ -41,7 +41,6 @@ const base: Config = {
     toneContrast: 1.25,
     tonePivot: 0.5,
   },
-  dither: { algorithm: "none", grid: 0.5, levels: 6 },
   background: { hue: 230, lightness: 5.5 },
 };
 

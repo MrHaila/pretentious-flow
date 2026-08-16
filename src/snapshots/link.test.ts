@@ -48,7 +48,6 @@ function config(overrides: Record<string, unknown> = {}): Config {
       toneContrast: 1,
       tonePivot: 0.5,
     },
-    dither: { algorithm: "none", grid: 0.5, levels: 6 },
     ...overrides,
   } as Config;
 }

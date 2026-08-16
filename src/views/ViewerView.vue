@@ -62,13 +62,11 @@ const stopFrames = renderClient.onFrame((frame) => {
       maskedLines: frame.geo?.maskedLines ?? prev?.maskedLines ?? [],
       coloredLines: frame.geo?.coloredLines ?? prev?.coloredLines ?? [],
       post: frame.post ?? prev?.post ?? null,
-      dither: frame.dither,
       // background intermediate = the final composite (same pixels as Image)
       background: imageClone,
       image: imageClone,
     };
     retire(prev?.post);
-    retire(prev?.dither);
     retire(prev?.background);
     retire(prev?.image);
     flushStale();
@@ -82,7 +80,7 @@ const stopError = renderClient.onError((e) => (error.value = e));
 function renderFull(): void {
   renderClient.request(state.config, {
     dims: PREVIEW_DIMS,
-    outputs: showEditor.value ? ["post", "dither", "image"] : ["image"],
+    outputs: showEditor.value ? ["post", "image"] : ["image"],
     geo: showEditor.value,
   });
 }
@@ -127,7 +125,7 @@ watch(showEditor, () => renderFull());
 function onDraft(slice: StageSlice, values: Record<string, unknown>): void {
   renderClient.request({ ...state.config, [slice]: values } as typeof state.config, {
     dims: DRAFT_DIMS,
-    outputs: ["post", "dither", "image"],
+    outputs: ["post", "image"],
     draft: true,
   });
 }
