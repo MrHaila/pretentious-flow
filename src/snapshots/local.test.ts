@@ -28,7 +28,7 @@ function config(seed = "test-seed"): Config {
     "flowField": { "noise": "value", "scale": 3, "bend": 1, "octaves": 2, "persistence": 0.5, "angleOffsetDeg": 0 },
     "seedPoints": { "count": 100 },
     "pathTracing": { "maxWidth": 12 },
-    "mask": { "shape": "circle", "cx": 0.5, "cy": 0.5, "radius": 0.45, "feather": 0.1, "endVariance": 0.3, "originCull": 0.2 },
+    "mask": { "shape": "oval", "size": 0.45, "aspect": 1.15, "falloff": "smoothstep", "softness": 0.5, "endVariance": 0.35, "originCull": 0.97 },
     "coloring": { "hueBase": 200, "hueRange": 60, "mapScale": 2, "saturation": 70, "lightness": 55, "widthBoost": 0, "turnBoost": 0, "turnSharpness": 5 },
     "background": { "hue": 230, "lightness": 5.5 },
     "post": { "bloomIntensity": 0.5, "bloomRadius": 8, "bloomThreshold": 0.6, "toneContrast": 1, "tonePivot": 0.5 }

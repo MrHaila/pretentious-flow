@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
 import GpuWarning from "../components/GpuWarning.vue";
 import { renderClient, DRAFT_DIMS } from "../pipeline/client";
@@ -8,11 +8,13 @@ import type { Intermediates } from "../pipeline/intermediates";
 import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
 import { displayBitmap } from "../lib/bitmap";
 import { getSnapshot, saveSnapshot } from "../snapshots/api";
+import { decodeConfigPayload } from "../snapshots/link";
 import { loadConfig, reroll, setSeed, state } from "../state/store";
 
 const props = defineProps<{ name?: string }>();
 
 const router = useRouter();
+const route = useRoute();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const exporting = ref(false);
 const saving = ref(false);
@@ -21,6 +23,8 @@ const error = ref<string | null>(null);
 const showEditor = ref(false);
 const intermediates = ref<Intermediates | null>(null);
 const deviceLost = ref<string | null>(null);
+/** Current config arrived via a `?c=` deep link and has not been saved yet. */
+const imported = ref(false);
 
 /** Old bitmaps close after the panes have certainly moved on to newer ones. */
 let staleBitmaps: ImageBitmap[] = [];
@@ -77,12 +81,24 @@ function renderFull(): void {
 
 onMounted(async () => {
   void renderClient.boot().catch((e: unknown) => (error.value = String(e)));
+  // resolution precedence: ?c= payload → Snapshot name lookup → not-found
+  const payload = route.query.c;
+  if (typeof payload === "string" && payload) {
+    const config = await decodeConfigPayload(payload);
+    if (config) {
+      loadConfig(config, null);
+      imported.value = true;
+      renderFull();
+      return;
+    }
+    // undecodable/truncated payload falls through to the name lookup
+  }
   if (props.name) {
     try {
       const snapshot = await getSnapshot(decodeURIComponent(props.name));
       loadConfig(snapshot.config, snapshot.name);
-    } catch (e) {
-      error.value = String(e);
+    } catch {
+      error.value = `No snapshot named "${props.name}" — it may be unsaved, deleted, or the link was cut short.`;
       return;
     }
   }
@@ -133,12 +149,16 @@ async function save(): Promise<void> {
   error.value = null;
   try {
     const name = await saveSnapshot(JSON.parse(JSON.stringify(state.config)));
-    // the snapshot's name is its seed — track any sanitizing the server did
+    // the snapshot's name is its seed — track any sanitizing the backend did
     setSeed(name);
     state.snapshotName = name;
     // setSeed retriggers the config watcher (which clears savedAs) — set after
     await nextTick();
     savedAs.value = name;
+    imported.value = false;
+    // the artwork is stored now: point the URL at it, `?c=` stripped, so a
+    // reload loads the saved copy instead of the payload
+    void router.replace({ path: `/view/${encodeURIComponent(name)}`, query: {} });
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -159,6 +179,7 @@ onBeforeUnmount(() => {
       <button data-testid="back" @click="router.push('/')">← Gallery</button>
       <span class="title" data-testid="title">
         {{ state.snapshotName ?? state.config.seed }}
+        <small v-if="imported" class="imported" data-testid="imported-hint">imported from link</small>
         <small v-if="savedAs"><span class="saved-label">saved as</span> {{ savedAs }}</small>
       </span>
       <span class="spacer" />
@@ -219,6 +240,12 @@ onBeforeUnmount(() => {
 .title small {
   color: #7a7;
   margin-left: 8px;
+}
+
+/* subtle unsaved-import marker; same quiet register as the saved-as label */
+.imported {
+  text-transform: uppercase;
+  letter-spacing: var(--track-tight);
 }
 
 /* display-only label; the Snapshot name beside it keeps its exact Seed casing */

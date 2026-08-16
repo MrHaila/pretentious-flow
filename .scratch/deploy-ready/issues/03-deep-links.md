@@ -6,12 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] Codec roundtrips any config; payload is base64url of gzipped JSON; no new dependencies
-- [ ] Opening a `?c=` link renders the shared artwork identically in a fresh browser (dev and prod)
-- [ ] Malformed/truncated payload → name-lookup fallback, then friendly not-found state; never a crash or blank canvas
-- [ ] Decoded config passes through the same normalize/upgrade path as fetched Snapshots
-- [ ] "Imported from link" hint visible while current config came from `?c=` and is unsaved
-- [ ] Save on imported config: mints name, persists, URL cleaned to `#/view/<name>`; reload after save loads stored copy
-- [ ] Unit tests on the codec seam: roundtrip, malformed rejection, base64url edge cases, normalize-on-decode
+- [x] Codec roundtrips any config; payload is base64url of gzipped JSON; no new dependencies
+- [x] Opening a `?c=` link renders the shared artwork identically in a fresh browser (dev and prod)
+- [x] Malformed/truncated payload → name-lookup fallback, then friendly not-found state; never a crash or blank canvas
+- [x] Decoded config passes through the same normalize/upgrade path as fetched Snapshots
+- [x] "Imported from link" hint visible while current config came from `?c=` and is unsaved
+- [x] Save on imported config: mints name, persists, URL cleaned to `#/view/<name>`; reload after save loads stored copy
+- [x] Unit tests on the codec seam: roundtrip, malformed rejection, base64url edge cases, normalize-on-decode
 
 ## Comments
+
+- Codec: `src/snapshots/link.ts` (gzip via CompressionStream + base64url, no deps; normalize-on-decode; null on any malformed input). Tests `link.test.ts` (9). Viewer precedence + imported hint + save→URL rewrite in `ViewerView.vue`. Dev e2e: deep-link render, malformed→name-lookup, not-found state (`app.spec.ts`). Prod leg asserted by preview smoke (ticket 06).

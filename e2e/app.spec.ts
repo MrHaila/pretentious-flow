@@ -1,11 +1,35 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { gzipSync } from "node:zlib";
+import { expect, test, type Page } from "@playwright/test";
 
 function pngDims(file: string): { width: number; height: number } {
   const buf = readFileSync(file);
   // PNG: 8-byte signature + IHDR chunk; width at offset 16, height at 20 (big-endian)
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+/** The bitmaprenderer canvas has no readable 2d context — probe via a 2D copy. */
+function painted(page: Page): Promise<boolean> {
+  return page.locator("[data-testid=preview]").evaluate((canvas: HTMLCanvasElement) => {
+    const probe = document.createElement("canvas");
+    probe.width = canvas.width;
+    probe.height = canvas.height;
+    const ctx = probe.getContext("2d");
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0);
+    const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
+    return data.some((v) => v !== 0);
+  });
+}
+
+/** Craft a `?c=` payload exactly like the browser codec: gzip → base64url. */
+function payloadFor(config: unknown): string {
+  return gzipSync(Buffer.from(JSON.stringify(config)))
+    .toString("base64")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
 }
 
 test("gallery loads with at least one snapshot", async ({ page }) => {
@@ -101,6 +125,29 @@ test("export yields a 5120×2880 PNG download", async ({ page }) => {
   expect(path).toBeTruthy();
   expect(pngDims(path!)).toEqual({ width: 5120, height: 2880 });
   expect(download.suggestedFilename()).toBe(`pretentious-flow-${name}-5120x2880.png`);
+});
+
+test("a ?c= deep link renders the shared config with an imported hint", async ({ page }) => {
+  const config = JSON.parse(readFileSync("src/config/default-snapshot.json", "utf8"));
+  await page.goto(`/#/view/shared-art?c=${payloadFor(config)}`);
+  await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => painted(page), { timeout: 20_000 }).toBe(true);
+  // unsaved import: subtle hint, payload's seed drives the title
+  await expect(page.getByTestId("imported-hint")).toBeVisible();
+  await expect(page.getByTestId("title")).toContainText(config.seed);
+});
+
+test("a malformed ?c= payload falls back to the name lookup", async ({ page }) => {
+  await page.goto("/#/view/first-light?c=truncated-garbage!!");
+  await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => painted(page), { timeout: 20_000 }).toBe(true);
+  await expect(page.getByTestId("title")).toContainText("first-light");
+  await expect(page.getByTestId("imported-hint")).toHaveCount(0);
+});
+
+test("an unresolvable name shows a friendly not-found state", async ({ page }) => {
+  await page.goto("/#/view/never-saved-anywhere");
+  await expect(page.locator(".error")).toContainText("No snapshot named");
 });
 
 test("saving mints a fresh two-word name and the name is the seed", async ({ page }) => {
