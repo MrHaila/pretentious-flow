@@ -7,6 +7,13 @@ export interface Snapshot {
   config: Config;
 }
 
+/** Thrown by backends when a name simply isn't there — distinct from failures. */
+export class SnapshotNotFoundError extends Error {
+  constructor(name: string) {
+    super(`snapshot not found: ${name}`);
+  }
+}
+
 /**
  * Snapshot storage seam. Views consume this through `snapshots/api.ts`
  * and stay ignorant of which backend is active (dev: server; prod: localStorage).

@@ -1,9 +1,18 @@
 import { randomName } from "../lib/names";
 import type { Config } from "../pipeline/schemas";
 import type { Snapshot, SnapshotBackend } from "./backend";
+import { SnapshotNotFoundError } from "./backend";
 
 /** Single versioned localStorage key holding the Snapshot array. */
 export const STORAGE_KEY = "pf:snapshots:v1";
+
+export interface LocalBackendOptions {
+  /**
+   * Names reserved beyond storage (the bundled defaults) — mints must
+   * re-roll past them so a save never shadows a curated Snapshot.
+   */
+  isReserved?: (name: string) => boolean;
+}
 
 /** Roll a fresh two-word name; identical mints reroll, pathological collisions suffix. */
 function mintName(taken: (name: string) => boolean): string {
@@ -32,20 +41,25 @@ function writeSnapshots(storage: Storage, snapshots: Snapshot[]): void {
  * localStorage Snapshot backend (prod builds): the same list/get/save seam
  * the dev server serves, persisted per-browser under one versioned key.
  */
-export function createLocalBackend(storage: Storage): SnapshotBackend {
+export function createLocalBackend(
+  storage: Storage,
+  options: LocalBackendOptions = {},
+): SnapshotBackend {
+  const isReserved = options.isReserved ?? (() => false);
   return {
     async list() {
       return readSnapshots(storage).map((s) => s.name);
     },
     async get(name) {
       const snapshot = readSnapshots(storage).find((s) => s.name === name);
-      if (!snapshot) throw new Error(`snapshot not found: ${name}`);
+      if (!snapshot) throw new SnapshotNotFoundError(name);
       return snapshot;
     },
     async save(config: Config) {
       const snapshots = readSnapshots(storage);
       const stored = new Set(snapshots.map((s) => s.name));
-      const name = mintName((candidate) => stored.has(candidate));
+      const taken = (candidate: string): boolean => stored.has(candidate) || isReserved(candidate);
+      const name = mintName(taken);
       // name == seed: the minted name is the stored seed
       snapshots.push({
         name,
@@ -62,6 +76,3 @@ export function createLocalBackend(storage: Storage): SnapshotBackend {
     },
   };
 }
-
-/** App-wide localStorage backend. */
-export const localBackend: SnapshotBackend = createLocalBackend(globalThis.localStorage);

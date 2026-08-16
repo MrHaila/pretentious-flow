@@ -16,4 +16,4 @@
 
 ## Comments
 
-- Implemented in `src/snapshots/{backend,local,server,api}.ts`. Build-time switch via `import.meta.env.PROD` ternary — verified tree-shaken (grep of dist/ finds no `api/snapshots`). Adapter unit tests: `src/snapshots/local.test.ts`.
+- Implemented in `src/snapshots/{backend,local,server,api}.ts`. Build-time switch via `import.meta.env.PROD` ternary — verified tree-shaken (grep of dist/ finds no `api/snapshots`). Adapter unit tests: `src/snapshots/local.test.ts`; seam-level tests (merge, defaults fallback, reserved-name re-roll) in `api.test.ts` — minting re-rolls past bundled default names too (spec: "defaults, server list, or stored"); numeric-suffix tail mirrors the dev server's pathological-collision behavior. Review follow-up: backend failures other than not-found now surface instead of falling back to defaults.

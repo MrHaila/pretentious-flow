@@ -1,40 +1,75 @@
 import { normalizeConfig } from "../pipeline/normalize";
 import type { Config } from "../pipeline/schemas";
-import type { Snapshot } from "./backend";
+import type { Snapshot, SnapshotBackend } from "./backend";
+import { SnapshotNotFoundError } from "./backend";
 import { defaultSnapshots, getDefaultSnapshot, mergeSnapshotNames } from "./defaults";
-import { localBackend } from "./local";
+import { createLocalBackend } from "./local";
 import { serverBackend } from "./server";
 
 export type { Snapshot } from "./backend";
+
+/** Names every minted Snapshot must re-roll past: the bundled defaults. */
+const reservedNames = new Set(defaultSnapshots.map((s) => s.name));
+
+const prodBackend = createLocalBackend(globalThis.localStorage, {
+  isReserved: (name) => reservedNames.has(name),
+});
 
 /**
  * Build-time backend switch: dev builds talk to the dev-server middleware,
  * prod builds persist to localStorage — a prod bundle never references
  * `/api/snapshots` (the dead branch is tree-shaken away on the `true` literal).
  */
-const backend = import.meta.env.PROD ? localBackend : serverBackend;
+const backend: SnapshotBackend = import.meta.env.PROD ? prodBackend : serverBackend;
 
-/** The Gallery's universe of names: bundled defaults + the active backend, deduped. */
-export async function listSnapshots(): Promise<string[]> {
-  return mergeSnapshotNames(
-    defaultSnapshots.map((s) => s.name),
-    await backend.list(),
-  );
+export interface SnapshotApi {
+  listSnapshots(): Promise<string[]>;
+  getSnapshot(name: string): Promise<Snapshot>;
+  saveSnapshot(config: Config): Promise<string>;
 }
 
-/** Name lookup: active backend first, bundled defaults as fallback. */
-export async function getSnapshot(name: string): Promise<Snapshot> {
-  let raw: Snapshot | undefined;
-  try {
-    raw = await backend.get(name);
-  } catch {
-    raw = getDefaultSnapshot(name);
-  }
-  if (!raw) throw new Error(`snapshot not found: ${name}`);
-  // legacy snapshots predate later Stages — upgrade on read
-  return { ...raw, config: normalizeConfig(raw.config as unknown as Record<string, unknown>) };
+/**
+ * The snapshot-API seam views consume: bundled defaults merged over the
+ * active backend, backend-agnostic, with legacy upgrade on read.
+ */
+export function createSnapshotApi(active: SnapshotBackend): SnapshotApi {
+  return {
+    async listSnapshots() {
+      return mergeSnapshotNames(
+        defaultSnapshots.map((s) => s.name),
+        await active.list(),
+      );
+    },
+    async getSnapshot(name) {
+      let raw: Snapshot | undefined;
+      try {
+        raw = await active.get(name);
+      } catch (e) {
+        // only a missing Snapshot falls back to the bundled defaults —
+        // real backend failures surface, never silently masked
+        if (!(e instanceof SnapshotNotFoundError)) throw e;
+        raw = getDefaultSnapshot(name);
+      }
+      if (!raw) throw new SnapshotNotFoundError(name);
+      // legacy snapshots predate later Stages — upgrade on read
+      return { ...raw, config: normalizeConfig(raw.config as unknown as Record<string, unknown>) };
+    },
+    saveSnapshot(config: Config) {
+      return active.save(config);
+    },
+  };
+}
+
+const api = createSnapshotApi(backend);
+
+export function listSnapshots(): Promise<string[]> {
+  return api.listSnapshots();
+}
+
+export function getSnapshot(name: string): Promise<Snapshot> {
+  return api.getSnapshot(name);
 }
 
 export function saveSnapshot(config: Config): Promise<string> {
-  return backend.save(config);
+  return api.saveSnapshot(config);
 }

@@ -15,4 +15,4 @@
 
 ## Comments
 
-- `playwright.preview.config.ts` (own config file, like bloom/render): webServer runs `pnpm build && vp preview --port 4173`, reuseExistingServer:false so every run tests a fresh build. `e2e/preview.spec.ts`: defaults-on-empty-storage + zero /api/snapshots calls, crafted ?c= render + hint, save→localStorage→cleaned-URL-reload→gallery growth. README: deploy section, "local-only" framing dropped.
+- `playwright.preview.config.ts` (own config file, like bloom/render): webServer runs `pnpm build && vp preview --port 4173`, reuseExistingServer:false so every run tests a fresh build. `e2e/preview.spec.ts`: defaults-on-empty-storage + zero /api/snapshots calls, crafted ?c= render + hint, save→localStorage→cleaned-URL-reload→gallery growth. README: deploy section, "local-only" framing dropped. Dev-mode e2e still runs against the dev server and is green; its export test was updated for the new popover and gained deep-link/popover tests.

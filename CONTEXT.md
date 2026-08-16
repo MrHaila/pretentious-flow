@@ -21,11 +21,11 @@ The single value all randomized Config values derive from. One image seed; per-c
 _Avoid_: random seed (redundant), nonce
 
 **Snapshot**:
-A saved Config (including its Seed), stored as a JSON file on disk and browsable in the Gallery. Every save mints a fresh pretentious two-word name, which becomes the Snapshot's Seed. Snapshots cannot be renamed — save again instead.
+A saved Config (including its Seed), browsable in the Gallery. Dev builds store Snapshots as JSON files on disk via the dev server; production builds store them in the visitor's browser (localStorage), merged with the bundled defaults that ship in every build. A Snapshot's config can also travel compressed inside a deep link (`?c=`), unsaved, until the recipient saves it under a minted name. Every save mints a fresh pretentious two-word name, which becomes the Snapshot's Seed. Snapshots cannot be renamed — save again instead.
 _Avoid_: preset, bookmark
 
 **Gallery**:
-The landing view rendering thumbnails of all Snapshots.
+The landing view rendering thumbnails of all Snapshots: the bundled defaults plus the active storage's list (dev server or browser localStorage), deduped by name.
 
 **Stage Editor**:
 The fullscreen editing view: one row per Stage — preview pane plus config controls and a randomize button — over a shared zoom/pan viewport (true 1:1 pixel mode).

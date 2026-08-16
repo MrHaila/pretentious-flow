@@ -1,36 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
-import { expect, test, type Page } from "@playwright/test";
-
-function pngDims(file: string): { width: number; height: number } {
-  const buf = readFileSync(file);
-  // PNG: 8-byte signature + IHDR chunk; width at offset 16, height at 20 (big-endian)
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
-}
-
-/** The bitmaprenderer canvas has no readable 2d context — probe via a 2D copy. */
-function painted(page: Page): Promise<boolean> {
-  return page.locator("[data-testid=preview]").evaluate((canvas: HTMLCanvasElement) => {
-    const probe = document.createElement("canvas");
-    probe.width = canvas.width;
-    probe.height = canvas.height;
-    const ctx = probe.getContext("2d");
-    if (!ctx) return false;
-    ctx.drawImage(canvas, 0, 0);
-    const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
-    return data.some((v) => v !== 0);
-  });
-}
-
-/** Craft a `?c=` payload exactly like the browser codec: gzip → base64url. */
-function payloadFor(config: unknown): string {
-  return gzipSync(Buffer.from(JSON.stringify(config)))
-    .toString("base64")
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
+import { expect, test } from "@playwright/test";
+import { painted, payloadFor, pngDims } from "./helpers";
 
 test("gallery loads with at least one snapshot", async ({ page }) => {
   await page.goto("/");
@@ -125,7 +96,7 @@ test("export yields a 5120×2880 PNG download", async ({ page }) => {
   ]);
   const path = await download.path();
   expect(path).toBeTruthy();
-  expect(pngDims(path!)).toEqual({ width: 5120, height: 2880 });
+  expect(pngDims(readFileSync(path!))).toEqual({ width: 5120, height: 2880 });
   expect(download.suggestedFilename()).toBe(`pretentious-flow-${name}-5120x2880.png`);
 });
 

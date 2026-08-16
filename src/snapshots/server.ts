@@ -1,5 +1,6 @@
 import type { Config } from "../pipeline/schemas";
 import type { SnapshotBackend } from "./backend";
+import { SnapshotNotFoundError } from "./backend";
 
 const jsonHeaders = { "content-type": "application/json" };
 
@@ -15,6 +16,7 @@ export const serverBackend: SnapshotBackend = {
   },
   async get(name) {
     const res = await fetch(`/api/snapshots/${encodeURIComponent(name)}`);
+    if (res.status === 404) throw new SnapshotNotFoundError(name);
     if (!res.ok) throw new Error(`get snapshot failed: ${res.status}`);
     // legacy normalization happens at the api seam, not here
     return res.json();

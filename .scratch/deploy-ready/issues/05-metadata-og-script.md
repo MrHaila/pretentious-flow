@@ -15,4 +15,4 @@
 
 ## Comments
 
-- index.html: description, theme-color #0a0b12 (hsl 230 30% 5.5% = default Background), canonical + full OG set + twitter card in one marked absolute-URL block. `pnpm og [name]` = scripts/og.mjs → playwright.og.config.ts → e2e/og.spec.ts: dev server + headless Chrome, window.__pf.exportPng (existing full-res path), in-page center-crop 5120×2688 → stepped halving → 1200×630, writes public/og-image.png. Verified deterministic (byte-identical hashes per snapshot) for default + first-light.
+- index.html: description, theme-color #0a0b12 (hsl 230 30% 5.5% = default Background), canonical + full OG set + twitter card in one marked absolute-URL block. `pnpm og [name]` = scripts/og.mjs → playwright.og.config.ts → e2e/og.spec.ts: dev server + headless Chrome, window.__pf.exportPng (existing full-res path), in-page center-crop 5120×2688 → stepped halving → 1200×630, writes public/og-image.png. Verified deterministic on this machine's Chrome (byte-identical hashes per snapshot). Default = first-light (the app's canonical seed Snapshot); review switched it from alphabetical-first.

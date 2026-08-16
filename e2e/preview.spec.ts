@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { painted, payloadFor } from "./helpers";
 
 /**
  * Preview-mode smoke: prod-only behavior (storage switch, bundled defaults,
@@ -8,28 +8,6 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 const DEFAULT_COUNT = 7;
-
-/** Craft a `?c=` payload exactly like the browser codec: gzip → base64url. */
-function payloadFor(config: unknown): string {
-  return gzipSync(Buffer.from(JSON.stringify(config)))
-    .toString("base64")
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-function painted(page: Page): Promise<boolean> {
-  return page.locator("[data-testid=preview]").evaluate((canvas: HTMLCanvasElement) => {
-    const probe = document.createElement("canvas");
-    probe.width = canvas.width;
-    probe.height = canvas.height;
-    const ctx = probe.getContext("2d");
-    if (!ctx) return false;
-    ctx.drawImage(canvas, 0, 0);
-    const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
-    return data.some((v) => v !== 0);
-  });
-}
 
 const sharedConfig = JSON.parse(readFileSync("src/config/default-snapshot.json", "utf8"));
 
