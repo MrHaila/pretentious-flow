@@ -6,11 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] New Playwright project boots the prod build via preview server, separate from dev-mode projects
-- [ ] Spec asserts: Gallery shows bundled defaults on empty storage
-- [ ] Spec asserts: crafted `?c=` link decodes and renders the expected artwork
-- [ ] Spec asserts: Save persists to localStorage; cleaned `#/view/<name>` URL survives reload
-- [ ] Existing dev-mode e2e suite unchanged and green
-- [ ] README has a deploy section: build → upload static bundle, HTTPS mandatory, hash routing needs no rewrite rules
+- [x] New Playwright project boots the prod build via preview server, separate from dev-mode projects
+- [x] Spec asserts: Gallery shows bundled defaults on empty storage
+- [x] Spec asserts: crafted `?c=` link decodes and renders the expected artwork
+- [x] Spec asserts: Save persists to localStorage; cleaned `#/view/<name>` URL survives reload
+- [x] Existing dev-mode e2e suite unchanged and green
+- [x] README has a deploy section: build → upload static bundle, HTTPS mandatory, hash routing needs no rewrite rules
 
 ## Comments
+
+- `playwright.preview.config.ts` (own config file, like bloom/render): webServer runs `pnpm build && vp preview --port 4173`, reuseExistingServer:false so every run tests a fresh build. `e2e/preview.spec.ts`: defaults-on-empty-storage + zero /api/snapshots calls, crafted ?c= render + hint, save→localStorage→cleaned-URL-reload→gallery growth. README: deploy section, "local-only" framing dropped.
