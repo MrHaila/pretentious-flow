@@ -1,6 +1,8 @@
 # Spec: Re-flow stage
 
-**Status: complete — ready for implementation.** Bar: any competent agent could build this from the document without asking anything. Grilled 2026-08-16.
+**Status: removed.** Implemented 2026-08-16 (commits e1dfed7 + 9419cd0), reverted same day after playtesting — the vortex aesthetic didn't land. Reverted in 8fecf74; nothing in the app references this stage. Kept as a record; do not implement as-is.
+
+**Status (at implementation time): complete — ready for implementation.** Bar: any competent agent could build this from the document without asking anything. Grilled 2026-08-16.
 
 ## 1. Destination
 
