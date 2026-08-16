@@ -1,36 +1,28 @@
 import { normalizeConfig } from "../pipeline/normalize";
 import type { Config } from "../pipeline/schemas";
+import type { Snapshot } from "./backend";
+import { localBackend } from "./local";
+import { serverBackend } from "./server";
 
-/** A saved Config (including its Seed), stored as JSON on disk. */
-export interface Snapshot {
-  name: string;
-  createdAt: string;
-  config: Config;
-}
+export type { Snapshot } from "./backend";
 
-const jsonHeaders = { "content-type": "application/json" };
+/**
+ * Build-time backend switch: dev builds talk to the dev-server middleware,
+ * prod builds persist to localStorage — a prod bundle never references
+ * `/api/snapshots` (the dead branch is tree-shaken away on the `true` literal).
+ */
+const backend = import.meta.env.PROD ? localBackend : serverBackend;
 
 export async function listSnapshots(): Promise<string[]> {
-  const res = await fetch("/api/snapshots");
-  if (!res.ok) throw new Error(`list snapshots failed: ${res.status}`);
-  return res.json() as Promise<string[]>;
+  return backend.list();
 }
 
 export async function getSnapshot(name: string): Promise<Snapshot> {
-  const res = await fetch(`/api/snapshots/${encodeURIComponent(name)}`);
-  if (!res.ok) throw new Error(`get snapshot failed: ${res.status}`);
-  const raw = (await res.json()) as Snapshot;
-  // legacy snapshots predate the Background Stage — upgrade on read
+  const raw = await backend.get(name);
+  // legacy snapshots predate later Stages — upgrade on read
   return { ...raw, config: normalizeConfig(raw.config as unknown as Record<string, unknown>) };
 }
 
-export async function saveSnapshot(config: Config): Promise<string> {
-  const res = await fetch("/api/snapshots", {
-    method: "POST",
-    headers: jsonHeaders,
-    body: JSON.stringify({ config }),
-  });
-  if (!res.ok) throw new Error(`save snapshot failed: ${res.status}`);
-  const body = (await res.json()) as { name: string };
-  return body.name;
+export function saveSnapshot(config: Config): Promise<string> {
+  return backend.save(config);
 }
