@@ -8,7 +8,7 @@ New pipeline stage **Re-flow** between Mask and Coloring. It bends already-trace
 
 ## 2. Settled decisions (do not relitigate)
 
-- **Mechanism: re-integration, not warping.** Each masked line is re-traced from its `pts[0]` through the modified field. Exact length preservation falls out for free; circulation is genuine.
+- **Mechanism: re-integration, not warping.** Each masked line is re-traced from its seed point (`pts[seedIdx]`), bi-directionally outward — the same anchor and direction convention as Path Tracing — through the modified field. Exact length preservation falls out for free; circulation is genuine; a stretch of line that never enters an influence circle re-integrates to itself exactly (locality). *(Amended 2026-08-16: the original "re-integrate from `pts[0]`" anchored at an endpoint, so field-resampling differences compounded and drifted every line ~10px @5K even far from attractors.)*
 - **Slot**: `maskedLines → reflowedLines → coloring`. Coloring resamples colors at the *moved* `start` points. Joins the `flow` reroll category.
 - **No global controls.** The stage config is the attractor list (+ nothing else). Empty list = identity passthrough.
 - **Knots are the aesthetic.** No core handling; dense spiral tangles near strong attractors are accepted. Dial strength down if unwanted.
@@ -46,8 +46,8 @@ dir = normalize( flowVec(x,y) + Σᵢ strengthᵢ · wᵢ(d) · vᵢ )
 
 `reflowStage(field, maskedLines, cfg) → Line[]` in `src/pipeline/stages/reflow.ts`:
 
-- For each input Line: re-integrate from `pts[0]` (start point anchored), Euler, step `TRACE_STEP = 0.0015`, exactly `n − 1` steps for `n` points → same point count, same total length (n−1 × step), new shape.
-- No termination conditions: no bounds check, no step cap beyond the fixed count.
+- For each input Line: re-integrate from `pts[seedIdx]` (seed anchored), Euler, step `TRACE_STEP = 0.0015` — forward `n − 1 − seedIdx` steps and backward `seedIdx` steps → same point count, same total length, new shape. Direction convention matches Path Tracing: direction flips travel, never the field vector, so forward arms wind into vortices while backward arms follow their upstream streamline (diverging out).
+- No termination conditions: no bounds check, no step cap beyond the fixed counts.
 - Output line: new `pts`, recomputed `start = pts[0]`; `widths`, `seedIdx`, `index` passed through unchanged. New objects (never mutate input; cache identity depends on it).
 - Empty attractor list: return lines unchanged (still copy defensively or return input — must not disturb pipeline cache keys; prefer returning new array of the same Line objects to signal no-op).
 - Per the repo checklist, wire into: `schemas.ts` slice, `src/config/reflow.ts` defaults (+ `store.ts` defaultConfig, `default-snapshot.json`), `runGeometry` with cache-key chaining on `maskedK`, `StageName` in `intermediates.ts` (`reflowedLines`), `GeometryPayload` in `gpu/protocol.ts`, frame assembly in `gpu/worker.ts`, `Intermediates` consumer defaults in `ViewerView.vue`, `categorySlices` flow mapping in `store.ts`, `run.test.ts` dependency graph, `normalize.ts` (+ test).
@@ -83,7 +83,7 @@ Regenerates the entire list via `deriveRng(subSeeds.flow, 'reflow')`:
 
 ## 8. Testing
 
-- Unit: field math (falloff strict cutoff, swirl chirality, strength sign, d=0 fallback); length invariance (in/out point counts and Σ segment lengths equal for a line; only shape changes); empty-list passthrough; determinism (same config+seed → identical output).
+- Unit: field math (falloff strict cutoff, swirl chirality, strength sign, d=0 fallback); length invariance (in/out point counts and Σ segment lengths equal for a line; only shape changes); empty-list passthrough; determinism (same config+seed → identical output); locality (a line that never enters an influence circle re-integrates to itself exactly; only the half crossing a vortex moves).
 - Update `run.test.ts` dependency graph: reflow invalidates on mask config/sub-seed changes; downstream (coloring) invalidates on reflow config.
 - e2e: default snapshot renders with reflow stage present; randomize flow produces stable, deterministic output for a fixed seed.
 

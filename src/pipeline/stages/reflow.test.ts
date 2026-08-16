@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReflowAttractor, ReflowConfig } from "../schemas";
-import type { Line } from "../../lib/types";
+import type { Line, Pt } from "../../lib/types";
 import { TRACE_STEP } from "./path-tracing";
 import { reflowStage } from "./reflow";
 
@@ -20,6 +20,44 @@ function makeLine(pts: { x: number; y: number }[]): Line {
 /** Straight horizontal line of n points at y, starting at x0. */
 function hLine(n: number, x0 = 0.2, y = 0.5): Line {
   return makeLine(Array.from({ length: n }, (_, i) => ({ x: x0 + i * TRACE_STEP, y })));
+}
+
+/** Curved field — any anchor/convention error compounds visibly along it. */
+const curvedField = (_x: number, y: number): number => 0.8 * Math.sin(6 * y) + 0.3;
+
+/**
+ * Line traced bi-directionally outward from a middle seed, exactly like Path
+ * Tracing: forward and backward halves follow the field line through the seed.
+ */
+function tracedLine(
+  field: (x: number, y: number) => number,
+  seed: Pt,
+  forwardSteps: number,
+  backwardSteps: number,
+): Line {
+  const forward: Pt[] = [{ ...seed }];
+  const backward: Pt[] = [];
+  for (const dir of [1, -1] as const) {
+    let x = seed.x;
+    let y = seed.y;
+    const pts = dir === 1 ? forward : backward;
+    const steps = dir === 1 ? forwardSteps : backwardSteps;
+    for (let i = 0; i < steps; i++) {
+      const angle = field(x, y);
+      x += Math.cos(angle) * TRACE_STEP * dir;
+      y += Math.sin(angle) * TRACE_STEP * dir;
+      pts.push({ x, y });
+    }
+  }
+  backward.reverse();
+  const pts = backward.concat(forward);
+  return {
+    pts,
+    widths: pts.map(() => 1),
+    seedIdx: backward.length,
+    index: 0,
+    start: pts[0]!,
+  };
 }
 
 const pathLength = (line: Line): number => {
@@ -116,14 +154,25 @@ describe("reflowStage: shape moves, everything else is preserved", () => {
     expect(pathLength(out)).toBeCloseTo((line.pts.length - 1) * TRACE_STEP, 10);
   });
 
-  it("anchors the start point, moves the shape, recomputes start", () => {
+  it("anchors the seed point, moves the shape, recomputes start", () => {
     const out = reflowStage(flatField, [line], cfg)[0]!;
-    expect(out.pts[0]).toEqual(line.pts[0]);
+    expect(out.pts[out.seedIdx]).toEqual(line.pts[line.seedIdx]);
     expect(out.start).toBe(out.pts[0]);
     const moved = out.pts.some(
       (p, i) => Math.hypot(p.x - line.pts[i]!.x, p.y - line.pts[i]!.y) > 1e-9,
     );
     expect(moved).toBe(true);
+  });
+
+  it("keeps count and length exactly for a middle-seeded line bent through in both halves", () => {
+    const line = tracedLine(curvedField, { x: 0.5, y: 0.5 }, 70, 50);
+    const out = reflowStage(curvedField, [line], cfg)[0]!;
+    expect(out.pts.length).toBe(line.pts.length);
+    expect(out.seedIdx).toBe(line.seedIdx);
+    expect(pathLength(out)).toBeCloseTo((line.pts.length - 1) * TRACE_STEP, 10);
+    // both halves pass the attractor near the seed — both must move
+    expect(out.pts[0]!.y).not.toBe(line.pts[0]!.y);
+    expect(out.pts[out.pts.length - 1]!.y).not.toBe(line.pts[line.pts.length - 1]!.y);
   });
 
   it("passes widths, seedIdx and index through untouched on a new object", () => {
@@ -141,6 +190,44 @@ describe("reflowStage: shape moves, everything else is preserved", () => {
     const out = reflowStage(flatField, [near], { attractors: [edge] })[0]!;
     expect(Math.max(...out.pts.map((p) => p.x))).toBeGreaterThan(1);
     expect(out.pts.length).toBe(near.pts.length);
+  });
+});
+
+describe("reflowStage: locality — areas without attractors are untouched", () => {
+  it("a line that never enters an influence circle re-integrates to itself exactly", () => {
+    const line = tracedLine(curvedField, { x: 0.5, y: 0.8 }, 80, 60);
+    const attractor: ReflowAttractor = { x: 0.5, y: 0.15, radius: 0.1, strength: 3, swirl: 0.8 };
+    const out = reflowStage(curvedField, [line], { attractors: [attractor] })[0]!;
+    expect(out.pts).toEqual(line.pts);
+  });
+
+  it("bends only the half that crosses the vortex; the other half stays exact", () => {
+    // straight line, seed at (0.4, 0.5): forward half heads +x under the
+    // attractor, backward half (x < 0.4) never comes near it
+    const line = tracedLine(flatField, { x: 0.4, y: 0.5 }, 40, 30);
+    const attractor: ReflowAttractor = { x: 0.45, y: 0.48, radius: 0.05, strength: 2, swirl: 0 };
+    const out = reflowStage(flatField, [line], { attractors: [attractor] })[0]!;
+    const seedIdx = out.seedIdx;
+    // backward half + seed: untouched, bit-exact
+    expect(out.pts.slice(0, seedIdx + 1)).toEqual(line.pts.slice(0, seedIdx + 1));
+    // forward half entered the influence circle from ~x 0.425 on — bent upward
+    const tail = out.pts.slice(seedIdx + 20);
+    expect(tail.length).toBeGreaterThan(0);
+    for (let i = seedIdx + 20; i < out.pts.length; i++) {
+      expect(out.pts[i]!.y).toBeLessThan(line.pts[i]!.y);
+    }
+  });
+
+  it("an attractor over the backward half leaves the forward half exact", () => {
+    const line = tracedLine(flatField, { x: 0.4, y: 0.5 }, 40, 30);
+    const attractor: ReflowAttractor = { x: 0.37, y: 0.47, radius: 0.05, strength: 2, swirl: 0 };
+    const out = reflowStage(flatField, [line], { attractors: [attractor] })[0]!;
+    const seedIdx = out.seedIdx;
+    expect(out.pts.slice(seedIdx)).toEqual(line.pts.slice(seedIdx));
+    // the backward arm follows its upstream streamline, which skirts the
+    // inflow region from below (forward arms wind in; backward arms diverge out)
+    expect(out.pts[0]!.y).toBeGreaterThan(line.pts[0]!.y);
+    expect(out.start).toBe(out.pts[0]);
   });
 });
 
