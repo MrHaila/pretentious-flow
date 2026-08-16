@@ -141,10 +141,12 @@ test("freeze floor + draft latency + commit→full preview during a scripted dra
 
 test("5K export completes within 1s", async ({ page }) => {
   await openViewer(page);
+  await page.getByTestId("export").click();
+  await expect(page.getByTestId("export-popover")).toBeVisible();
   const t0 = await page.evaluate(() => performance.now());
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 15_000 }),
-    page.getByTestId("export").click(),
+    page.getByTestId("export-png").click(),
   ]);
   const t1 = await page.evaluate(() => performance.now());
   expect(t1 - t0, "click → download").toBeLessThanOrEqual(1_000);
