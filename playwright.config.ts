@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   // render.spec.ts belongs to the manual perf gate (playwright.render.config.ts)
-  testMatch: /(app|reflow)\.spec\.ts/,
+  testMatch: /app\.spec\.ts/,
   // fast failure: nothing here legitimately needs >10s (export ≈ 2.5s worst case)
   timeout: 10_000,
   expect: { timeout: 2_000 },

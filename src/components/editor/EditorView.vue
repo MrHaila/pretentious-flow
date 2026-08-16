@@ -1,19 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, type ComputedRef } from "vue";
+import { computed, type ComputedRef } from "vue";
 import {
-  drawAttractors,
   drawFieldArrows,
   drawLines as drawLinesFn,
   drawSeedPoints as drawSeedPointsFn,
 } from "../../pipeline/inspect";
 import type { Intermediates } from "../../pipeline/intermediates";
-import type { ReflowAttractor, StageSlice } from "../../pipeline/schemas";
+import type { StageSlice } from "../../pipeline/schemas";
 import { PREVIEW_DIMS } from "../../pipeline/schemas";
-import { setSlice, state } from "../../state/store";
-import type { Pt } from "../../lib/types";
 import ControlPanel from "./ControlPanel.vue";
 import StagePane from "./StagePane.vue";
-import { attractorSelection, hitTestAttractor } from "./attractors";
 import { stageControls } from "./controls";
 import { fit, viewport, zoom100, zoomBy } from "./viewport";
 
@@ -64,52 +60,6 @@ const drawMasked = lazyDraw(
   (maskedLines) => (ctx) =>
     drawLinesFn(ctx, maskedLines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 }),
 );
-
-/**
- * Re-flow pane: the reflowed lines under the attractor overlay. The overlay
- * tracks the committed config plus any in-flight pane drag, and rebuilds when
- * either (or the selection) changes so the pane redraws.
- */
-const dragAttractors = ref<ReflowAttractor[] | null>(null);
-const shownAttractors = (): ReflowAttractor[] =>
-  dragAttractors.value ?? state.config.reflow.attractors;
-const drawReflowed = computed(() => {
-  const lines = props.intermediates.reflowedLines;
-  const attractors = shownAttractors();
-  const selected = attractorSelection.index;
-  return (ctx: CanvasRenderingContext2D) => {
-    drawLinesFn(ctx, lines, PREVIEW_DIMS, { color: "#ffffff", opacity: 0.6 });
-    drawAttractors(ctx, attractors, selected, PREVIEW_DIMS);
-  };
-});
-
-/** Pane drag: grab an attractor inside its influence circle; a miss pans as usual. */
-let dragIdx: number | null = null;
-const attractorDrag = {
-  onDown(field: Pt): boolean {
-    const attractors = shownAttractors();
-    const hit = hitTestAttractor(attractors, field.x, field.y, attractorSelection.index);
-    if (hit === null) return false;
-    dragIdx = hit;
-    attractorSelection.index = hit;
-    dragAttractors.value = attractors;
-    return true;
-  },
-  onMove(field: Pt): void {
-    if (dragIdx === null) return;
-    const i = dragIdx;
-    dragAttractors.value = shownAttractors().map((a, j) =>
-      j === i ? { ...a, x: field.x, y: field.y } : a,
-    );
-    emit("draft", "reflow", { attractors: dragAttractors.value });
-  },
-  onUp(): void {
-    if (dragIdx === null) return;
-    setSlice("reflow", { attractors: dragAttractors.value! });
-    dragAttractors.value = null;
-    dragIdx = null;
-  },
-};
 const drawColored = lazyDraw(
   () => props.intermediates.coloredLines,
   (coloredLines) => (ctx) => drawLinesFn(ctx, coloredLines, PREVIEW_DIMS),
@@ -125,15 +75,11 @@ const drawImage = lazyDraw(
 );
 
 const rows = computed(() => {
-  const draw: Record<
-    string,
-    ComputedRef<Drawer> | ComputedRef<(ctx: CanvasRenderingContext2D) => void>
-  > = {
+  const draw: Record<string, ComputedRef<Drawer>> = {
     flowField: drawField,
     seedPoints: drawSeedPoints,
     pathTracing: drawLines,
     mask: drawMasked,
-    reflow: drawReflowed,
     coloring: drawColored,
     background: drawBackground,
     post: drawImage,
@@ -161,7 +107,6 @@ const rows = computed(() => {
           :draw="row.draw"
           :native-width="PREVIEW_DIMS.width"
           :native-height="PREVIEW_DIMS.height"
-          :interaction="row.stage.slice === 'reflow' ? attractorDrag : undefined"
         />
         <ControlPanel :stage="row.stage" @draft="(k, v) => emit('draft', k, v)" />
       </section>

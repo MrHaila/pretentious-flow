@@ -48,13 +48,6 @@ One traced curve: a joined polyline of normalized points with per-vertex widths,
 The Stage that terminates Lines near the image edges (per-line thresholds, origin culling). Never thins widths.
 _Avoid_: thinking of it as a width multiplier
 
-**Re-flow**:
-The Stage between Mask and Coloring that bends already-traced, already-masked Lines around attractor vortices by re-integrating each Line through the modified Flow Field. Lengths preserved exactly; only the shape moves. Attractor radii are fractions of the image min dimension, measured with x scaled by the canvas aspect so influence regions are true circles on the 16:9 raster.
-_Avoid_: warp, distortion, ripple
-
-**Attractor**:
-One user-placed vortex in the Re-flow Stage: position, influence radius, signed strength (negative = repeller), and swirl (tangential share + chirality). The Re-flow config is just the attractor list — empty list = identity passthrough.
-
 **Background**:
 The Stage that paints the background color (hue + lightness) and composites the colored Lines onto it. Runs as a GPU pass inside the render worker.
 _Avoid_: renderer (that's one stage), graph

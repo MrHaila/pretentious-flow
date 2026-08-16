@@ -4,7 +4,6 @@ import { coloringStage } from "./stages/coloring";
 import { flowFieldStage } from "./stages/flow-field";
 import { maskStage } from "./stages/mask";
 import { pathTracingStage } from "./stages/path-tracing";
-import { reflowStage } from "./stages/reflow";
 import { seedPointsStage } from "./stages/seed-points";
 import type { Config } from "./schemas";
 import type { RunReport, StageName } from "./intermediates";
@@ -54,7 +53,6 @@ export interface GeometryRun {
   seedPoints: Pt[];
   lines: Line[];
   maskedLines: Line[];
-  reflowedLines: Line[];
   coloredLines: Line[];
   /** Cache key of the final geometry stage — chains into pixel-stage keys. */
   geoKey: StageKey;
@@ -90,14 +88,9 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
     maskStage(lines, config.mask, deriveRng(subSeeds.flow, "mask")),
   );
 
-  const reflowedK = key(maskedK, config.reflow);
-  const reflowedLines = track("reflowedLines", reflowedK, () =>
-    reflowStage(field, maskedLines, config.reflow),
-  );
-
-  const coloredK = key(reflowedK, subSeeds.color, config.coloring);
+  const coloredK = key(maskedK, subSeeds.color, config.coloring);
   const coloredLines = track("coloredLines", coloredK, () =>
-    coloringStage(reflowedLines, config.coloring, deriveRng(subSeeds.color, "color")),
+    coloringStage(maskedLines, config.coloring, deriveRng(subSeeds.color, "color")),
   );
 
   return {
@@ -105,7 +98,6 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
     seedPoints,
     lines,
     maskedLines,
-    reflowedLines,
     coloredLines,
     geoKey: coloredK,
     report,

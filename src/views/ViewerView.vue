@@ -53,7 +53,6 @@ const stopFrames = renderClient.onFrame((frame) => {
       seedPoints: frame.geo?.seedPoints ?? prev?.seedPoints ?? [],
       lines: frame.geo?.lines ?? prev?.lines ?? [],
       maskedLines: frame.geo?.maskedLines ?? prev?.maskedLines ?? [],
-      reflowedLines: frame.geo?.reflowedLines ?? prev?.reflowedLines ?? [],
       coloredLines: frame.geo?.coloredLines ?? prev?.coloredLines ?? [],
       background: frame.background ?? prev?.background ?? imageClone,
       image: imageClone,

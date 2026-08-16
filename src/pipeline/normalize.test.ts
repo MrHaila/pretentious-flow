@@ -66,30 +66,6 @@ describe("normalizeConfig", () => {
     expect(coloring.turnSharpness).toBe(5);
   });
 
-  it("backfills the reflow stage on pre-reflow snapshots", () => {
-    const legacy = { seed: "old", reflow: undefined, coloring: {} };
-    const config = normalizeConfig(legacy) as unknown as Record<string, { attractors: unknown[] }>;
-    expect(Array.isArray(config.reflow?.attractors)).toBe(true);
-    expect(config.reflow.attractors.length).toBe(1);
-    expect(config.reflow.attractors[0]).toEqual({
-      x: 0.5,
-      y: 0.5,
-      radius: 0.2,
-      strength: 1,
-      swirl: 0.6,
-    });
-  });
-
-  it("keeps an existing reflow slice untouched", () => {
-    const modern = {
-      seed: "new",
-      reflow: { attractors: [{ x: 0.1, y: 0.2, radius: 0.3, strength: -1, swirl: 0 }] },
-    };
-    expect(normalizeConfig(modern).reflow).toEqual({
-      attractors: [{ x: 0.1, y: 0.2, radius: 0.3, strength: -1, swirl: 0 }],
-    });
-  });
-
   it("does not mutate the input", () => {
     const legacy = { seed: "x", post: { background: "#000" }, rasterize: { opacity: 0.4 } };
     normalizeConfig(legacy as unknown as Record<string, unknown>);

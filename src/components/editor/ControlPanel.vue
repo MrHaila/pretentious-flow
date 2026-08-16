@@ -2,16 +2,12 @@
 import { reactive } from "vue";
 import { state, setSlice } from "../../state/store";
 import type { StageSlice } from "../../pipeline/schemas";
-import { attractorSelection, randomAttractors } from "./attractors";
-import AttractorsPanel from "./AttractorsPanel.vue";
 import { formatValue, panelHint, randomizeSlice, type StageControls } from "./controls";
 
 const props = defineProps<{ stage: StageControls }>();
 const emit = defineEmits<{ draft: [slice: StageSlice, values: Record<string, unknown>] }>();
 
-// the attractor list's sliders draft like every other range control
-const hint =
-  props.stage.slice === "reflow" ? "slider changes apply on release" : panelHint(props.stage);
+const hint = panelHint(props.stage);
 
 /** Live slider values while dragging — committed to the config on release. */
 const drafts = reactive<Record<string, number>>({});
@@ -34,12 +30,6 @@ function commit(key: string, value: number | string): void {
 }
 
 function randomize(): void {
-  // the attractor list is regenerated as a whole, never walked control-by-control
-  if (props.stage.slice === "reflow") {
-    setSlice("reflow", randomAttractors());
-    attractorSelection.index = null;
-    return;
-  }
   setSlice(props.stage.slice, randomizeSlice(props.stage.slice, sliceValues()));
 }
 </script>
@@ -50,10 +40,6 @@ function randomize(): void {
       <h2>{{ stage.title }}</h2>
       <button data-testid="randomize" @click="randomize">⟳ randomize</button>
     </div>
-    <AttractorsPanel
-      v-if="stage.slice === 'reflow'"
-      @draft="(slice, values) => emit('draft', slice, values)"
-    />
     <div v-for="control in stage.controls" :key="control.key" class="row">
       <label :for="`${stage.slice}-${control.key}`">{{ control.label }}</label>
       <template v-if="control.type === 'range'">

@@ -1,7 +1,6 @@
 import { parseColor } from "../lib/color";
 import { forEachSegment } from "../lib/stroke";
 import type { Line } from "../lib/types";
-import type { ReflowAttractor } from "./schemas";
 import type { FieldGrid } from "./field-grid";
 import type { Dims } from "./schemas";
 
@@ -85,38 +84,6 @@ export function drawSeedPoints(
   for (const p of points) {
     ctx.beginPath();
     ctx.arc(p.x * target.width, p.y * target.height, r, 0, 7);
-    ctx.fill();
-  }
-}
-
-/**
- * Re-flow Stage overlay: each attractor as a dashed influence circle plus a
- * filled center dot — the selected one in the accent color, the rest muted.
- * Radii are fractions of the canvas min dimension (true circles).
- */
-export function drawAttractors(
-  ctx: CanvasRenderingContext2D,
-  attractors: ReflowAttractor[],
-  selected: number | null,
-  target: Dims,
-): void {
-  const min = Math.min(target.width, target.height);
-  const dotR = Math.max(3, target.width / 600);
-  for (let i = 0; i < attractors.length; i++) {
-    const a = attractors[i]!;
-    const sel = i === selected;
-    const cx = a.x * target.width;
-    const cy = a.y * target.height;
-    ctx.strokeStyle = sel ? "#8bf" : "rgba(255,255,255,0.35)";
-    ctx.fillStyle = sel ? "#8bf" : "rgba(255,255,255,0.45)";
-    ctx.lineWidth = Math.max(1.5, target.width / 900);
-    ctx.setLineDash([10, 8]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, a.radius * min, 0, 7);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, dotR, 0, 7);
     ctx.fill();
   }
 }

@@ -1,14 +1,12 @@
 import { reactive } from "vue";
 import { randomName } from "../lib/names";
-import { deriveRng, randomSeed } from "../lib/rng";
+import { randomSeed } from "../lib/rng";
 import type { Config, StageSlice } from "../pipeline/schemas";
-import { randomAttractors } from "../components/editor/attractors";
 import { randomizeSlice } from "../components/editor/controls";
 import * as flowField from "../config/flow-field";
 import * as seedPoints from "../config/seed-points";
 import * as pathTracing from "../config/path-tracing";
 import * as mask from "../config/mask";
-import * as reflow from "../config/reflow";
 import * as coloring from "../config/coloring";
 import * as background from "../config/background";
 import * as post from "../config/post";
@@ -23,7 +21,6 @@ export function defaultConfig(): Config {
     seedPoints: { ...seedPoints.seedPoints },
     pathTracing: { ...pathTracing.pathTracing },
     mask: { ...mask.mask },
-    reflow: { attractors: reflow.reflow.attractors.map((a) => ({ ...a })) },
     coloring: { ...coloring.coloring },
     background: { ...background.background },
     post: { ...post.post },
@@ -45,7 +42,7 @@ export type SubSeedCategory = keyof Config["subSeeds"];
 
 /** Editor stages per randomize category — header reroll buttons match the editor's ⟳. */
 export const categorySlices: Record<SubSeedCategory, StageSlice[]> = {
-  flow: ["flowField", "seedPoints", "pathTracing", "mask", "reflow"],
+  flow: ["flowField", "seedPoints", "pathTracing", "mask"],
   color: ["coloring", "background"],
   post: ["post"],
 };
@@ -64,27 +61,18 @@ export const state = reactive<AppState>({
 /**
  * Reroll a category: fresh sub-seed (new random stream) + every stage's knobs
  * re-randomized within their control ranges — same as clicking each editor
- * ⟳ in the category, plus a new stream. The reflow attractor list derives
- * deterministically from the fresh flow sub-seed.
+ * ⟳ in the category, plus a new stream.
  */
 export function reroll(category: SubSeedCategory): void {
   const current = state.config as unknown as Record<string, unknown>;
   const next: Record<string, unknown> = { ...current };
-  const subSeed = randomSeed();
   for (const slice of categorySlices[category]) {
-    next[slice] = rerollSlice(slice, current[slice], subSeed);
+    next[slice] = randomizeSlice(slice, current[slice] as Record<string, unknown>);
   }
   state.config = {
     ...(next as unknown as Config),
-    subSeeds: { ...state.config.subSeeds, [category]: subSeed },
+    subSeeds: { ...state.config.subSeeds, [category]: randomSeed() },
   };
-}
-
-/** The value a reroll assigns to one slice: flat knobs per control, or the
- * reflow list derived from the fresh sub-seed. */
-function rerollSlice(slice: StageSlice, current: unknown, subSeed: string): unknown {
-  if (slice === "reflow") return randomAttractors(deriveRng(subSeed, "reflow"));
-  return randomizeSlice(slice, current as Record<string, unknown>);
 }
 
 export function loadConfig(config: Config, snapshotName: string | null): void {
@@ -100,11 +88,10 @@ export function loadConfig(config: Config, snapshotName: string | null): void {
 export function randomConfig(): Config {
   const base = defaultConfig();
   const config = { ...base } as Record<string, unknown>;
-  const subSeeds = { flow: randomSeed(), color: randomSeed(), post: randomSeed() };
   for (const slice of Object.values(categorySlices).flat()) {
-    config[slice] = rerollSlice(slice, base[slice as keyof Config], subSeeds.flow);
+    config[slice] = randomizeSlice(slice, base[slice] as unknown as Record<string, unknown>);
   }
-  config.subSeeds = subSeeds;
+  config.subSeeds = { flow: randomSeed(), color: randomSeed(), post: randomSeed() };
   config.seed = randomName();
   return config as unknown as Config;
 }
