@@ -118,15 +118,6 @@ export const stageControls: StageControls[] = [
 export const controlBySlice = (slice: StageSlice): Record<string, unknown> =>
   stageControls.find((s) => s.slice === slice) as unknown as Record<string, unknown>;
 
-/**
- * Sidebar hint about edit semantics. Only range sliders draft while dragging
- * and commit on release — selects and randomize apply immediately — so the
- * hint exists only for stages with sliders and scopes itself to them.
- */
-export function panelHint(stage: StageControls): string | null {
-  return stage.controls.some((c) => c.type === "range") ? "slider changes apply on release" : null;
-}
-
 export const formatValue = (control: ControlDef, v: number): string => {
   if (control.type !== "range") return String(v);
   if (control.key.endsWith("Deg")) return deg(v);

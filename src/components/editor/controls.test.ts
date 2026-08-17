@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { panelHint, randomizeSlice, stageControls, controlBySlice } from "./controls";
+import { randomizeSlice, stageControls, controlBySlice } from "./controls";
 
 // deterministic rng: cycles evenly spaced values in [0,1)
 function sequenceRng(values: number[]): () => number {
@@ -72,43 +72,6 @@ describe("stageControls", () => {
         expect(slice, `${stage.slice}.${control.key}`).toHaveProperty(control.key);
       }
     }
-  });
-});
-
-describe("panelHint", () => {
-  it("no stage hint claims release semantics for non-slider controls", () => {
-    // only range controls draft-then-commit; selects and randomize apply
-    // immediately, so a hint must scope itself to sliders if present
-    for (const stage of stageControls) {
-      const hint = panelHint(stage);
-      if (hint === null) continue;
-      expect(hint.toLowerCase(), stage.slice).toContain("slider");
-    }
-  });
-
-  it("a stage without range controls gets no hint at all", () => {
-    expect(
-      panelHint({
-        slice: "mask",
-        title: "test",
-        controls: [
-          { type: "select", key: "shape", label: "shape", options: ["oval"] },
-          { type: "color", key: "tint", label: "tint" },
-        ],
-      }),
-    ).toBeNull();
-  });
-
-  it("a stage with range controls gets the slider hint", () => {
-    expect(
-      panelHint({
-        slice: "post",
-        title: "test",
-        controls: [
-          { type: "range", key: "bloomIntensity", label: "bloom", min: 0, max: 1, step: 0.02 },
-        ],
-      }),
-    ).toBe("slider changes apply on release");
   });
 });
 
