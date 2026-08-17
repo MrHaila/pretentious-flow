@@ -1,3 +1,4 @@
+import { stageRegistry } from "../../pipeline/registry";
 import type { Config, StageSlice } from "../../pipeline/schemas";
 
 export type ControlDef =
@@ -15,105 +16,87 @@ const deg = (v: number): string => `${Math.round(v)}°`;
 const pct = (v: number): string => `${Math.round(v)}%`;
 const f2 = (v: number): string => v.toFixed(2);
 
-/** One editor row per Stage, in Pipeline order; ranges from the spec's knobs. */
-export const stageControls: StageControls[] = [
-  {
-    slice: "flowField",
-    title: "1 Flow Field",
-    controls: [
-      { type: "select", key: "noise", label: "noise type", options: ["value", "perlin"] },
-      { type: "range", key: "scale", label: "scale", min: 2, max: 5, step: 0.1 },
-      { type: "range", key: "bend", label: "bend", min: 0.4, max: 2, step: 0.05 },
-      { type: "range", key: "octaves", label: "octaves", min: 1, max: 4, step: 1 },
-      { type: "range", key: "persistence", label: "persistence", min: 0.4, max: 0.9, step: 0.05 },
-      { type: "range", key: "angleOffsetDeg", label: "angle offset", min: 0, max: 360, step: 5 },
-    ],
-  },
-  {
-    slice: "seedPoints",
-    title: "2 Seed Points",
-    controls: [{ type: "range", key: "count", label: "count", min: 50, max: 800, step: 10 }],
-  },
-  {
-    slice: "pathTracing",
-    title: "3 Path Tracing",
-    controls: [
-      { type: "range", key: "maxWidth", label: "max width @5K", min: 8, max: 20, step: 0.5 },
-    ],
-  },
-  {
-    slice: "mask",
-    title: "4 Mask",
-    controls: [
-      { type: "select", key: "shape", label: "shape", options: ["oval", "circle"] },
-      { type: "range", key: "size", label: "size", min: 0.2, max: 1.5, step: 0.05 },
-      { type: "range", key: "aspect", label: "aspect", min: 0.5, max: 2, step: 0.05 },
-      {
-        type: "select",
-        key: "falloff",
-        label: "falloff",
-        options: ["smoothstep", "linear", "gaussian"],
-      },
-      { type: "range", key: "softness", label: "softness", min: 0.05, max: 1, step: 0.05 },
-      { type: "range", key: "endVariance", label: "end variance", min: 0, max: 1, step: 0.05 },
-      { type: "range", key: "originCull", label: "origin cull", min: 0.5, max: 1, step: 0.01 },
-    ],
-  },
-  {
-    slice: "coloring",
-    title: "5 Coloring",
-    controls: [
-      { type: "range", key: "hueBase", label: "hue base", min: 0, max: 360, step: 5 },
-      { type: "range", key: "hueRange", label: "hue range", min: 10, max: 360, step: 10 },
-      { type: "range", key: "mapScale", label: "map scale", min: 0.5, max: 6, step: 0.1 },
-      { type: "range", key: "saturation", label: "saturation", min: 10, max: 100, step: 5 },
-      { type: "range", key: "lightness", label: "lightness", min: 30, max: 80, step: 5 },
-      { type: "range", key: "widthBoost", label: "width lightness", min: 0, max: 100, step: 5 },
-      { type: "range", key: "turnBoost", label: "turn lightness", min: 0, max: 100, step: 5 },
-      { type: "range", key: "turnSharpness", label: "turn sharpness", min: 1, max: 20, step: 1 },
-    ],
-  },
-  {
-    slice: "post",
-    title: "6 FX",
-    controls: [
-      {
-        type: "range",
-        key: "bloomIntensity",
-        label: "bloom intensity",
-        min: 0,
-        max: 1,
-        step: 0.02,
-      },
-      { type: "range", key: "bloomRadius", label: "bloom radius", min: 2, max: 20, step: 1 },
-      {
-        type: "range",
-        key: "bloomThreshold",
-        label: "bloom threshold",
-        min: 0,
-        max: 1,
-        step: 0.02,
-      },
-      {
-        type: "range",
-        key: "toneContrast",
-        label: "tone contrast",
-        min: 0.5,
-        max: 2.5,
-        step: 0.05,
-      },
-      { type: "range", key: "tonePivot", label: "tone pivot", min: 0.2, max: 0.8, step: 0.01 },
-    ],
-  },
-  {
-    slice: "background",
-    title: "7 Background",
-    controls: [
-      { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
-      { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
-    ],
-  },
-];
+/** Control definitions per Stage, keyed by Config slice; ranges from the spec's knobs. */
+const controlsBySlice: Record<StageSlice, ControlDef[]> = {
+  flowField: [
+    { type: "select", key: "noise", label: "noise type", options: ["value", "perlin"] },
+    { type: "range", key: "scale", label: "scale", min: 2, max: 5, step: 0.1 },
+    { type: "range", key: "bend", label: "bend", min: 0.4, max: 2, step: 0.05 },
+    { type: "range", key: "octaves", label: "octaves", min: 1, max: 4, step: 1 },
+    { type: "range", key: "persistence", label: "persistence", min: 0.4, max: 0.9, step: 0.05 },
+    { type: "range", key: "angleOffsetDeg", label: "angle offset", min: 0, max: 360, step: 5 },
+  ],
+  seedPoints: [{ type: "range", key: "count", label: "count", min: 50, max: 800, step: 10 }],
+  pathTracing: [
+    { type: "range", key: "maxWidth", label: "max width @5K", min: 8, max: 20, step: 0.5 },
+  ],
+  mask: [
+    { type: "select", key: "shape", label: "shape", options: ["oval", "circle"] },
+    { type: "range", key: "size", label: "size", min: 0.2, max: 1.5, step: 0.05 },
+    { type: "range", key: "aspect", label: "aspect", min: 0.5, max: 2, step: 0.05 },
+    {
+      type: "select",
+      key: "falloff",
+      label: "falloff",
+      options: ["smoothstep", "linear", "gaussian"],
+    },
+    { type: "range", key: "softness", label: "softness", min: 0.05, max: 1, step: 0.05 },
+    { type: "range", key: "endVariance", label: "end variance", min: 0, max: 1, step: 0.05 },
+    { type: "range", key: "originCull", label: "origin cull", min: 0.5, max: 1, step: 0.01 },
+  ],
+  coloring: [
+    { type: "range", key: "hueBase", label: "hue base", min: 0, max: 360, step: 5 },
+    { type: "range", key: "hueRange", label: "hue range", min: 10, max: 360, step: 10 },
+    { type: "range", key: "mapScale", label: "map scale", min: 0.5, max: 6, step: 0.1 },
+    { type: "range", key: "saturation", label: "saturation", min: 10, max: 100, step: 5 },
+    { type: "range", key: "lightness", label: "lightness", min: 30, max: 80, step: 5 },
+    { type: "range", key: "widthBoost", label: "width lightness", min: 0, max: 100, step: 5 },
+    { type: "range", key: "turnBoost", label: "turn lightness", min: 0, max: 100, step: 5 },
+    { type: "range", key: "turnSharpness", label: "turn sharpness", min: 1, max: 20, step: 1 },
+  ],
+  post: [
+    {
+      type: "range",
+      key: "bloomIntensity",
+      label: "bloom intensity",
+      min: 0,
+      max: 1,
+      step: 0.02,
+    },
+    { type: "range", key: "bloomRadius", label: "bloom radius", min: 2, max: 20, step: 1 },
+    {
+      type: "range",
+      key: "bloomThreshold",
+      label: "bloom threshold",
+      min: 0,
+      max: 1,
+      step: 0.02,
+    },
+    {
+      type: "range",
+      key: "toneContrast",
+      label: "tone contrast",
+      min: 0.5,
+      max: 2.5,
+      step: 0.05,
+    },
+    { type: "range", key: "tonePivot", label: "tone pivot", min: 0.2, max: 0.8, step: 0.01 },
+  ],
+  background: [
+    { type: "range", key: "hue", label: "hue", min: 0, max: 360, step: 5 },
+    { type: "range", key: "lightness", label: "lightness", min: 2, max: 20, step: 0.5 },
+  ],
+};
+
+/**
+ * One editor row per Stage, generated from the registry: Pipeline order,
+ * title numbered by position — inserting a Stage renumbers the rows.
+ */
+export const stageControls: StageControls[] = stageRegistry.map((stage, order) => ({
+  slice: stage.slice,
+  title: `${order + 1} ${stage.title}`,
+  controls: controlsBySlice[stage.slice],
+}));
 
 export const controlBySlice = (slice: StageSlice): Record<string, unknown> =>
   stageControls.find((s) => s.slice === slice) as unknown as Record<string, unknown>;
@@ -139,14 +122,12 @@ function randRange(control: Extract<ControlDef, { type: "range" }>, rng: () => n
  * a random option; color controls (and any keys without a control) stay put.
  */
 export function randomizeSlice(
-  _slice: StageSlice,
+  slice: StageSlice,
   current: Record<string, unknown>,
   rng: () => number = Math.random,
 ): Record<string, unknown> {
-  const stage = stageControls.find((s) => s.slice === _slice);
-  if (!stage) return current;
   const next = { ...current };
-  for (const control of stage.controls) {
+  for (const control of controlsBySlice[slice]) {
     if (control.type === "range") {
       next[control.key] = randRange(control, rng);
     } else if (control.type === "select") {
