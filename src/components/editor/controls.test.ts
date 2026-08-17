@@ -20,9 +20,9 @@ describe("stageControls", () => {
     ]);
   });
 
-  it("numbers the pixel stages Post FX, Background last", () => {
+  it("numbers the pixel stages FX, Background last", () => {
     const titles = Object.fromEntries(stageControls.map((s) => [s.slice, s.title]));
-    expect(titles.post).toBe("6 Post FX");
+    expect(titles.post).toBe("6 FX");
     expect(titles.background).toBe("7 Background");
   });
 

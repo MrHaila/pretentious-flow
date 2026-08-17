@@ -4,13 +4,12 @@ import { defaultSnapshots, mergeSnapshotNames } from "./defaults";
 describe("bundled defaults", () => {
   it("bundles all curated snapshots, named by their file, sorted", () => {
     expect(defaultSnapshots.map((s) => s.name)).toEqual([
+      "apocryphal-clepsydra",
       "auroral-impromptu",
-      "first-light",
-      "gleaming-mist",
+      "filamentary-accretion",
       "glimmering-ouroboros",
-      "scintillating-estuary",
       "supreme-enjambment",
-      "tortuous-leitmotif",
+      "translucent-tremolo",
     ]);
   });
 

@@ -9,8 +9,13 @@ import {
 
 function config(overrides: Record<string, unknown> = {}): Config {
   return {
-    seed: "first-light",
-    subSeeds: { flow: "first-light:flow", color: "first-light:color", post: "first-light:post" },
+    seed: "lambent-velleity",
+    subSeeds: {
+      flow: "lambent-velleity:flow",
+      lines: "lambent-velleity:lines",
+      color: "lambent-velleity:color",
+      post: "lambent-velleity:post",
+    },
     flowField: {
       noise: "perlin",
       scale: 3,

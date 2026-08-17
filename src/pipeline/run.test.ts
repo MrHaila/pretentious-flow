@@ -4,7 +4,7 @@ import type { Config } from "./schemas";
 
 const base: Config = {
   seed: "test",
-  subSeeds: { flow: "test:flow", color: "test:color", post: "test:post" },
+  subSeeds: { flow: "test:flow", lines: "test:lines", color: "test:color", post: "test:post" },
   flowField: {
     noise: "value",
     scale: 3,
@@ -122,20 +122,26 @@ describe("downstream-only reruns", () => {
     expect(run.report.reused).toEqual(["seedPoints"]);
   });
 
-  it("rerolling the flow sub-seed recomputes every geometry stage", () => {
+  it("rerolling the flow sub-seed recomputes field and its downstream only", () => {
     const cache = new PipelineCache();
     runGeometry(base, cache);
     const run = runGeometry(
       { ...base, subSeeds: { ...base.subSeeds, flow: "test:flow:2" } },
       cache,
     );
-    expect(run.report.recomputed).toEqual([
-      "field",
-      "seedPoints",
-      "lines",
-      "maskedLines",
-      "coloredLines",
-    ]);
+    expect(run.report.recomputed).toEqual(["field", "lines", "maskedLines", "coloredLines"]);
+    expect(run.report.reused).toEqual(["seedPoints"]);
+  });
+
+  it("rerolling the lines sub-seed recomputes seed points and downstream, not field", () => {
+    const cache = new PipelineCache();
+    runGeometry(base, cache);
+    const run = runGeometry(
+      { ...base, subSeeds: { ...base.subSeeds, lines: "test:lines:2" } },
+      cache,
+    );
+    expect(run.report.recomputed).toEqual(["seedPoints", "lines", "maskedLines", "coloredLines"]);
+    expect(run.report.reused).toEqual(["field"]);
   });
 
   it("a seed-point count change recomputes seeds and everything downstream", () => {

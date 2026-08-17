@@ -75,7 +75,7 @@ test("header reroll buttons each trigger a fresh full render", async ({ page }) 
           ?.renderEvents()
           .filter((e) => e.kind === "frame" && !e.stale).length ?? -1,
     );
-  for (const btn of ["reroll-flow", "reroll-color", "reroll-post"]) {
+  for (const btn of ["reroll-flow", "reroll-lines", "reroll-color", "reroll-post"]) {
     const before = await fullFrames();
     await page.getByTestId(btn).click();
     await expect.poll(fullFrames, { timeout: 10_000 }).toBeGreaterThan(before!);
@@ -136,10 +136,10 @@ test("a ?c= deep link renders the shared config with an imported hint", async ({
 });
 
 test("a malformed ?c= payload falls back to the name lookup", async ({ page }) => {
-  await page.goto("/#/view/first-light?c=truncated-garbage!!");
+  await page.goto("/#/view/auroral-impromptu?c=truncated-garbage!!");
   await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => painted(page), { timeout: 20_000 }).toBe(true);
-  await expect(page.getByTestId("title")).toContainText("first-light");
+  await expect(page.getByTestId("title")).toContainText("auroral-impromptu");
   await expect(page.getByTestId("imported-hint")).toHaveCount(0);
 });
 
@@ -148,18 +148,45 @@ test("an unresolvable name shows a friendly not-found state", async ({ page }) =
   await expect(page.locator(".error")).toContainText("No snapshot named");
 });
 
-test("saving mints a fresh two-word name and the name is the seed", async ({ page }) => {
+test("save as new mints a fresh two-word name and the name is the seed", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("snapshot-card").first().click();
   await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
   const before = new Set(await (await page.request.get("/api/snapshots")).json());
   await page.getByTestId("save").click();
+  await expect(page.getByTestId("save-popover")).toBeVisible();
+  await page.getByTestId("save-new").click();
   await expect(page.getByTestId("title")).toContainText("saved as", { timeout: 10_000 });
   const after = (await (await page.request.get("/api/snapshots")).json()) as string[];
   const [minted] = after.filter((n) => !before.has(n));
   // dictionary name: one adjective, one noun, hyphen-joined
   expect(minted).toMatch(/^[a-z]+-[a-z]+$/);
   // name == seed, stored in the snapshot JSON
+  const snap = await (await page.request.get(`/api/snapshots/${minted}`)).json();
+  expect(snap.config.seed).toBe(minted);
+  // clean up the e2e artifact (tests run against the real snapshots/ dir)
+  rmSync(join(process.cwd(), "snapshots", `${minted}.json`), { force: true });
+});
+
+test("save overwrites the current snapshot in place without minting", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("snapshot-card").first().click();
+  await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
+  // mint a sacrificial snapshot, then overwrite it — curated files untouched
+  await page.getByTestId("save").click();
+  await page.getByTestId("save-new").click();
+  await expect(page.getByTestId("title")).toContainText("saved as", { timeout: 10_000 });
+  const minted = (page.url().split("/").pop() ?? "").toLowerCase();
+  expect(minted).toMatch(/^[a-z]+(-[a-z]+)+$/);
+  const before = new Set(await (await page.request.get("/api/snapshots")).json());
+  await page.getByTestId("save").click();
+  await page.getByTestId("save-overwrite").click();
+  await expect(page.getByTestId("save-popover")).toHaveCount(0);
+  await expect(page.getByTestId("title")).toContainText("saved as", { timeout: 10_000 });
+  // same name, no mint: the overwrite menu item hinted it
+  expect((page.url().split("/").pop() ?? "").toLowerCase()).toBe(minted);
+  const after = await (await page.request.get("/api/snapshots")).json();
+  expect(new Set(after)).toEqual(before);
   const snap = await (await page.request.get(`/api/snapshots/${minted}`)).json();
   expect(snap.config.seed).toBe(minted);
   // clean up the e2e artifact (tests run against the real snapshots/ dir)

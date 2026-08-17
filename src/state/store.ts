@@ -16,7 +16,7 @@ import { onConfigSliceChanged } from "../config/hmr";
 export function defaultConfig(): Config {
   return withDerivedSubSeeds({
     seed: defaultSeed,
-    subSeeds: { flow: "", color: "", post: "" },
+    subSeeds: { flow: "", lines: "", color: "", post: "" },
     flowField: { ...flowField.flowField },
     seedPoints: { ...seedPoints.seedPoints },
     pathTracing: { ...pathTracing.pathTracing },
@@ -32,6 +32,7 @@ function withDerivedSubSeeds(config: Config): Config {
     ...config,
     subSeeds: {
       flow: `${config.seed}:flow`,
+      lines: `${config.seed}:lines`,
       color: `${config.seed}:color`,
       post: `${config.seed}:post`,
     },
@@ -42,7 +43,8 @@ export type SubSeedCategory = keyof Config["subSeeds"];
 
 /** Editor stages per randomize category — header reroll buttons match the editor's ⟳. */
 export const categorySlices: Record<SubSeedCategory, StageSlice[]> = {
-  flow: ["flowField", "seedPoints", "pathTracing", "mask"],
+  flow: ["flowField"],
+  lines: ["seedPoints", "pathTracing", "mask"],
   color: ["coloring", "background"],
   post: ["post"],
 };
@@ -91,7 +93,12 @@ export function randomConfig(): Config {
   for (const slice of Object.values(categorySlices).flat()) {
     config[slice] = randomizeSlice(slice, base[slice] as unknown as Record<string, unknown>);
   }
-  config.subSeeds = { flow: randomSeed(), color: randomSeed(), post: randomSeed() };
+  config.subSeeds = {
+    flow: randomSeed(),
+    lines: randomSeed(),
+    color: randomSeed(),
+    post: randomSeed(),
+  };
   config.seed = randomName();
   return config as unknown as Config;
 }

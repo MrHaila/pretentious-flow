@@ -128,4 +128,48 @@ describe("local snapshot backend", () => {
     const backend = createLocalBackend(memoryStorage());
     await expect(backend.get("nope")).rejects.toThrow();
   });
+
+  it("save with a name overwrites that snapshot in place", async () => {
+    const storage = memoryStorage();
+    const backend = createLocalBackend(storage);
+    const first = await backend.save(config());
+    const second = await backend.save(config());
+    const edited = config("edited-seed");
+    const name = await backend.save(edited, first);
+    expect(name).toBe(first);
+    // no new entry: one overwrite, one untouched mint
+    expect(await backend.list()).toEqual([first, second]);
+    const snapshot = await backend.get(first);
+    expect(snapshot.config.seed).toBe(first); // name == seed forced
+    expect((snapshot.config as { mask: { size: number } }).mask.size).toBe(
+      (edited as { mask: { size: number } }).mask.size,
+    );
+  });
+
+  it("overwrite keeps the original mint time as createdAt", async () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        {
+          name: "luminous-light",
+          createdAt: "2026-01-01T00:00:00Z",
+          config: config("luminous-light"),
+        },
+      ]),
+    );
+    const backend = createLocalBackend(storage);
+    await backend.save(config("new-seed"), "luminous-light");
+    const snapshot = await backend.get("luminous-light");
+    expect(snapshot.createdAt).toBe("2026-01-01T00:00:00Z");
+    expect(snapshot.config.seed).toBe("luminous-light");
+    expect(await backend.list()).toEqual(["luminous-light"]); // still one entry
+  });
+
+  it("save with an unheld name inserts it — bundled-default shadowing", async () => {
+    const backend = createLocalBackend(memoryStorage());
+    await backend.save(config(), "curated-default");
+    expect(await backend.list()).toEqual(["curated-default"]);
+    expect((await backend.get("curated-default")).config.seed).toBe("curated-default");
+  });
 });

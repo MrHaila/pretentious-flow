@@ -25,7 +25,7 @@ const backend: SnapshotBackend = import.meta.env.PROD ? prodBackend : serverBack
 export interface SnapshotApi {
   listSnapshots(): Promise<string[]>;
   getSnapshot(name: string): Promise<Snapshot>;
-  saveSnapshot(config: Config): Promise<string>;
+  saveSnapshot(config: Config, name?: string): Promise<string>;
 }
 
 /**
@@ -54,8 +54,8 @@ export function createSnapshotApi(active: SnapshotBackend): SnapshotApi {
       // legacy snapshots predate later Stages — upgrade on read
       return { ...raw, config: normalizeConfig(raw.config as unknown as Record<string, unknown>) };
     },
-    saveSnapshot(config: Config) {
-      return active.save(config);
+    saveSnapshot(config: Config, name?: string) {
+      return active.save(config, name);
     },
   };
 }
@@ -70,6 +70,6 @@ export function getSnapshot(name: string): Promise<Snapshot> {
   return api.getSnapshot(name);
 }
 
-export function saveSnapshot(config: Config): Promise<string> {
-  return api.saveSnapshot(config);
+export function saveSnapshot(config: Config, name?: string): Promise<string> {
+  return api.saveSnapshot(config, name);
 }

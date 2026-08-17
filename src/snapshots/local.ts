@@ -55,17 +55,29 @@ export function createLocalBackend(
       if (!snapshot) throw new SnapshotNotFoundError(name);
       return snapshot;
     },
-    async save(config: Config) {
+    async save(config: Config, name?: string) {
       const snapshots = readSnapshots(storage);
-      const stored = new Set(snapshots.map((s) => s.name));
-      const taken = (candidate: string): boolean => stored.has(candidate) || isReserved(candidate);
-      const name = mintName(taken);
-      // name == seed: the minted name is the stored seed
-      snapshots.push({
-        name,
-        createdAt: new Date().toISOString(),
-        config: { ...config, seed: name },
-      });
+      if (name === undefined) {
+        const stored = new Set(snapshots.map((s) => s.name));
+        const taken = (candidate: string): boolean =>
+          stored.has(candidate) || isReserved(candidate);
+        name = mintName(taken);
+        snapshots.push({
+          name,
+          createdAt: new Date().toISOString(),
+          config: { ...config, seed: name },
+        });
+      } else {
+        // overwrite in place: name == seed stays, createdAt keeps the mint time
+        const existing = snapshots.find((s) => s.name === name);
+        const updated = {
+          name,
+          createdAt: existing?.createdAt ?? new Date().toISOString(),
+          config: { ...config, seed: name },
+        };
+        if (existing) snapshots.splice(snapshots.indexOf(existing), 1, updated);
+        else snapshots.push(updated);
+      }
       try {
         writeSnapshots(storage, snapshots);
       } catch (e) {

@@ -75,7 +75,7 @@ export const stageControls: StageControls[] = [
   },
   {
     slice: "post",
-    title: "6 Post FX",
+    title: "6 FX",
     controls: [
       {
         type: "range",

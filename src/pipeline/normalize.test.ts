@@ -66,6 +66,25 @@ describe("normalizeConfig", () => {
     expect(coloring.turnSharpness).toBe(5);
   });
 
+  it("backfills a pre-lines-era snapshot's lines sub-seed from flow — look preserved", () => {
+    const legacy = {
+      seed: "old",
+      subSeeds: { flow: "old:flow", color: "old:color", post: "old:post" },
+    };
+    const config = normalizeConfig(legacy);
+    expect(config.subSeeds.lines).toBe("old:flow");
+    // input not mutated
+    expect((legacy.subSeeds as Record<string, unknown>).lines).toBeUndefined();
+  });
+
+  it("keeps an existing lines sub-seed untouched", () => {
+    const modern = {
+      seed: "new",
+      subSeeds: { flow: "n:flow", lines: "n:lines", color: "n:color", post: "n:post" },
+    };
+    expect(normalizeConfig(modern).subSeeds.lines).toBe("n:lines");
+  });
+
   it("does not mutate the input", () => {
     const legacy = { seed: "x", post: { background: "#000" }, rasterize: { opacity: 0.4 } };
     normalizeConfig(legacy as unknown as Record<string, unknown>);

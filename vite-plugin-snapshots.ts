@@ -5,10 +5,12 @@ import type { ServerResponse } from "node:http";
 import { randomName } from "./src/lib/names.js";
 
 const SNAPSHOTS_DIR = path.resolve(import.meta.dirname, "snapshots");
-const DEFAULT_SNAPSHOT_NAME = "first-light";
+const DEFAULT_SNAPSHOT_NAME = "mannerist-mist";
 
 interface SnapshotPayload {
   config: unknown;
+  /** Overwrite target: save in place instead of minting. */
+  name?: string;
 }
 
 function readBody(req: Connect.IncomingMessage): Promise<string> {
@@ -63,7 +65,8 @@ function sanitizeName(raw: string): string {
 /**
  * Dev-server middleware exposing Snapshots as JSON files under `snapshots/`.
  * GET /api/snapshots → names; GET /api/snapshots/:name → snapshot;
- * POST /api/snapshots → save (mints a fresh two-word name).
+ * POST /api/snapshots → save (mints a fresh two-word name; a name in the
+ * body overwrites that Snapshot in place).
  * Seeds a default snapshot on first run.
  */
 export function snapshotsPlugin(): Plugin {
@@ -92,6 +95,21 @@ export function snapshotsPlugin(): Plugin {
           if (req.method === "POST") {
             const payload = JSON.parse(await readBody(req)) as SnapshotPayload;
             const config = payload.config as { seed?: string } | undefined;
+            if (typeof payload.name === "string" && payload.name) {
+              // overwrite: upsert under the given name (name == seed)
+              const saveName = sanitizeName(payload.name);
+              const snapshot = {
+                name: saveName,
+                createdAt: new Date().toISOString(),
+                config: { ...config, seed: saveName },
+              };
+              fs.writeFileSync(
+                path.join(SNAPSHOTS_DIR, `${saveName}.json`),
+                `${JSON.stringify(snapshot, null, 2)}\n`,
+              );
+              send(res, 200, { name: saveName });
+              return;
+            }
             // a save mints a fresh pretentious name; a taken name rerolls,
             // and only pathological collisions fall back to number suffixes
             let base = sanitizeName(randomName());

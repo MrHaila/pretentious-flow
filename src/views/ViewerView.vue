@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
 import ExportMenu from "../components/ExportMenu.vue";
 import GpuWarning from "../components/GpuWarning.vue";
+import SaveMenu from "../components/SaveMenu.vue";
 import { renderClient, DRAFT_DIMS } from "../pipeline/client";
 import type { Intermediates } from "../pipeline/intermediates";
 import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
@@ -165,11 +166,15 @@ async function copyLink(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
+/** Save: overwrite the current Snapshot in place (first save mints). */
+async function save(overwrite: boolean): Promise<void> {
   saving.value = true;
   error.value = null;
   try {
-    const name = await saveSnapshot(JSON.parse(JSON.stringify(state.config)));
+    const name = await saveSnapshot(
+      JSON.parse(JSON.stringify(state.config)),
+      overwrite ? (state.snapshotName ?? undefined) : undefined,
+    );
     // the snapshot's name is its seed — track any sanitizing the backend did
     setSeed(name);
     state.snapshotName = name;
@@ -208,16 +213,20 @@ onBeforeUnmount(() => {
       <span class="spacer" />
       <span class="center">
         <button data-testid="reroll-flow" @click="reroll('flow')">reroll flow</button>
+        <button data-testid="reroll-lines" @click="reroll('lines')">reroll lines</button>
         <button data-testid="reroll-color" @click="reroll('color')">reroll color</button>
-        <button data-testid="reroll-post" @click="reroll('post')">reroll post</button>
+        <button data-testid="reroll-post" @click="reroll('post')">reroll FX</button>
         <button data-testid="editor-toggle" @click="showEditor = !showEditor">
           {{ showEditor ? "hide editor" : "editor" }}
         </button>
       </span>
       <span class="spacer" />
-      <button data-testid="save" :disabled="saving" @click="save">
-        {{ saving ? "saving…" : "Save snapshot" }}
-      </button>
+      <SaveMenu
+        :saving="saving"
+        :target="state.snapshotName"
+        @save="save(true)"
+        @save-new="save(false)"
+      />
       <ExportMenu
         :exporting="exporting"
         :copying="copying"

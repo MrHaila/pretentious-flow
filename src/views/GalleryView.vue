@@ -56,6 +56,14 @@ function create(): void {
 <template>
   <main class="gallery">
     <h1>Pretentious Flow</h1>
+    <p class="about">
+      Made to explore flow-field-inspired line drawings. Everything renders live in your browser —
+      make your own, tweak it stage by stage in the editor, then share it as a link or download the
+      5K PNG.
+      <a href="https://github.com/MrHaila/pretentious-flow" target="_blank" rel="noopener"
+        >Open source under MIT.</a
+      >
+    </p>
     <div v-if="missing" class="gate">
       <GpuWarning
         data-testid="gpu-warning"
@@ -90,6 +98,18 @@ h1 {
   text-transform: uppercase;
   letter-spacing: var(--track-wide);
   color: #8bf;
+}
+
+/* quiet intro: one muted line, kept narrow so the grid stays the star */
+.about {
+  margin: -8px 0 20px;
+  max-width: 62ch;
+  color: #666;
+}
+
+.about a {
+  color: #7a7;
+  white-space: nowrap;
 }
 
 .grid {

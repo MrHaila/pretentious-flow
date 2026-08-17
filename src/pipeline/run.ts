@@ -73,19 +73,19 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
     flowFieldStage(config.flowField, deriveRng(subSeeds.flow, "field")),
   );
 
-  const seedPointsK = key(subSeeds.flow, "seeds", config.seedPoints);
+  const seedPointsK = key(subSeeds.lines, "seeds", config.seedPoints);
   const seedPoints = track("seedPoints", seedPointsK, () =>
-    seedPointsStage(config.seedPoints, deriveRng(subSeeds.flow, "seeds")),
+    seedPointsStage(config.seedPoints, deriveRng(subSeeds.lines, "seeds")),
   );
 
   const linesK = key(fieldK, seedPointsK, config.pathTracing);
   const lines = track("lines", linesK, () =>
-    pathTracingStage(field, seedPoints, config.pathTracing, deriveRng(subSeeds.flow, "trace")),
+    pathTracingStage(field, seedPoints, config.pathTracing, deriveRng(subSeeds.lines, "trace")),
   );
 
   const maskedK = key(linesK, config.mask);
   const maskedLines = track("maskedLines", maskedK, () =>
-    maskStage(lines, config.mask, deriveRng(subSeeds.flow, "mask")),
+    maskStage(lines, config.mask, deriveRng(subSeeds.lines, "mask")),
   );
 
   const coloredK = key(maskedK, subSeeds.color, config.coloring);

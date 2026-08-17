@@ -21,11 +21,11 @@ export const serverBackend: SnapshotBackend = {
     // legacy normalization happens at the api seam, not here
     return res.json();
   },
-  async save(config: Config) {
+  async save(config: Config, name?: string) {
     const res = await fetch("/api/snapshots", {
       method: "POST",
       headers: jsonHeaders,
-      body: JSON.stringify({ config }),
+      body: JSON.stringify({ config, name }),
     });
     if (!res.ok) throw new Error(`save snapshot failed: ${res.status}`);
     const body = (await res.json()) as { name: string };

@@ -53,6 +53,7 @@ export interface Config {
   seed: string;
   subSeeds: {
     flow: string;
+    lines: string;
     color: string;
     post: string;
   };

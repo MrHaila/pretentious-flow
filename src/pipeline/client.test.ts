@@ -5,7 +5,7 @@ import type { FrameMsg, WorkerRequest, WorkerResponse } from "./gpu/protocol";
 
 const config: Config = {
   seed: "t",
-  subSeeds: { flow: "t:flow", color: "t:color", post: "t:post" },
+  subSeeds: { flow: "t:flow", lines: "t:lines", color: "t:color", post: "t:post" },
   flowField: {
     noise: "value",
     scale: 3,

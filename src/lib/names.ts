@@ -1,5 +1,5 @@
 /**
- * Pretentious two-word Snapshot names — "first-light", "lambent-velleity".
+ * Pretentious two-word Snapshot names — "lambent-velleity", "mannerist-mist".
  * A Snapshot's name is its Seed; a fresh one is minted on every save.
  */
 

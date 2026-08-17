@@ -12,17 +12,17 @@ describe("randomConfig", () => {
   it("keeps the full Config shape", () => {
     const cfg = randomConfig();
     expect(Object.keys(cfg).sort()).toEqual(Object.keys(defaultConfig()).sort());
-    expect(cfg.subSeeds).toHaveProperty("flow");
-    expect(cfg.subSeeds).toHaveProperty("color");
-    expect(cfg.subSeeds).toHaveProperty("post");
+    for (const sub of ["flow", "lines", "color", "post"]) {
+      expect(cfg.subSeeds).toHaveProperty(sub);
+    }
   });
 
   it("derives fresh sub-seeds and a minted display name", () => {
     const base = defaultConfig();
     const cfg = randomConfig();
-    expect(cfg.subSeeds.flow).not.toBe(base.subSeeds.flow);
-    expect(cfg.subSeeds.color).not.toBe(base.subSeeds.color);
-    expect(cfg.subSeeds.post).not.toBe(base.subSeeds.post);
+    for (const sub of ["flow", "lines", "color", "post"] as const) {
+      expect(cfg.subSeeds[sub]).not.toBe(base.subSeeds[sub]);
+    }
     expect(cfg.seed).toMatch(/^[a-z]+-[a-z]+$/);
   });
 
@@ -65,11 +65,18 @@ describe("reroll", () => {
     "post",
   ] as const;
 
+  const CATEGORIES = ["flow", "lines", "color", "post"] as SubSeedCategory[];
+
   it("maps every editor stage to exactly one category", () => {
     expect(Object.values(categorySlices).flat().sort()).toEqual([...ALL_SLICES].sort());
   });
 
-  for (const category of ["flow", "color", "post"] as SubSeedCategory[]) {
+  it("flow rerolls only the flow field; lines rerolls seeds, widths and mask", () => {
+    expect(categorySlices.flow).toEqual(["flowField"]);
+    expect(categorySlices.lines).toEqual(["seedPoints", "pathTracing", "mask"]);
+  });
+
+  for (const category of CATEGORIES) {
     it(`${category}: fresh sub-seed + knob randomization, other categories untouched`, () => {
       state.config = randomConfig();
       const before = JSON.parse(JSON.stringify(state.config));
@@ -77,7 +84,7 @@ describe("reroll", () => {
       const after = JSON.parse(JSON.stringify(state.config));
       // fresh sub-seed for the category, others kept
       expect(after.subSeeds[category]).not.toBe(before.subSeeds[category]);
-      for (const other of ["flow", "color", "post"] as SubSeedCategory[]) {
+      for (const other of CATEGORIES) {
         if (other !== category) expect(after.subSeeds[other]).toBe(before.subSeeds[other]);
       }
       // out-of-category slices are exactly untouched

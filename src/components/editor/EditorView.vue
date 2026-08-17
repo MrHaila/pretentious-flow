@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, type ComputedRef } from "vue";
-import { paperColor } from "../../lib/color";
 import {
   drawFieldArrows,
   drawLines as drawLinesFn,
   drawSeedPoints as drawSeedPointsFn,
 } from "../../pipeline/inspect";
 import type { Intermediates } from "../../pipeline/intermediates";
-import type { BackgroundConfig, StageSlice } from "../../pipeline/schemas";
+import type { StageSlice } from "../../pipeline/schemas";
 import { PREVIEW_DIMS } from "../../pipeline/schemas";
-import { state } from "../../state/store";
 import ControlPanel from "./ControlPanel.vue";
 import StagePane from "./StagePane.vue";
 import { stageControls } from "./controls";
@@ -67,22 +65,17 @@ const drawColored = lazyDraw(
   (coloredLines) => (ctx) => drawLinesFn(ctx, coloredLines, PREVIEW_DIMS),
 );
 /**
- * Ink pane over the composite's paper so the ink reads as it will on the
- * Image; explicit target size: draft bitmaps (512×288) scale up to the pane.
+ * Ink plate on the neutral pane dark — later Stages (Background paper) must
+ * not leak into this pane; explicit target size: draft bitmaps (512×288)
+ * scale up to the pane.
  */
-function paperPane(ink: ImageBitmap | null, bg: BackgroundConfig): Drawer {
-  const [r, g, b] = paperColor(bg.hue, bg.lightness);
-  return (ctx) => {
-    ctx.fillStyle = `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`;
-    ctx.fillRect(0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height);
-    if (ink) ctx.drawImage(ink, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height);
-  };
-}
-
 const drawPost = lazyDraw(
-  // memo on the live paper color too: a background change must refill the pane
-  () => [props.intermediates.post, state.config.background] as const,
-  ([post, bg]) => paperPane(post, bg),
+  () => props.intermediates.post,
+  (post) => (ctx) => {
+    ctx.fillStyle = "#050507";
+    ctx.fillRect(0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height);
+    if (post) ctx.drawImage(post, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height);
+  },
 );
 const drawBackground = lazyDraw(
   () => props.intermediates.background,

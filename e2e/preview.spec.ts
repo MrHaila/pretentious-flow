@@ -7,7 +7,7 @@ import { painted, payloadFor } from "./helpers";
  * deep links) asserted against the built bundle served by the preview server.
  */
 
-const DEFAULT_COUNT = 7;
+const DEFAULT_COUNT = 6;
 
 const sharedConfig = JSON.parse(readFileSync("src/config/default-snapshot.json", "utf8"));
 
@@ -37,6 +37,10 @@ test("save persists to localStorage and the cleaned URL survives reload", async 
   await page.goto(`/#/view/shared-art?c=${payloadFor(sharedConfig)}`);
   await expect(page.getByTestId("preview")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("save").click();
+  await expect(page.getByTestId("save-popover")).toBeVisible();
+  // unsaved import: only "Save as new" is offered — no target to overwrite
+  await expect(page.getByTestId("save-overwrite")).toHaveCount(0);
+  await page.getByTestId("save-new").click();
   await expect(page.getByTestId("title")).toContainText("saved as", { timeout: 10_000 });
   // URL cleaned to the minted Snapshot name, ?c= stripped
   await expect(page).toHaveURL(/#\/view\/[a-z]+(-[a-z]+)+$/);

@@ -21,5 +21,9 @@ export class SnapshotNotFoundError extends Error {
 export interface SnapshotBackend {
   list(): Promise<string[]>;
   get(name: string): Promise<Snapshot>;
-  save(config: Config): Promise<string>;
+  /**
+   * Save: no name → mint a fresh one; with a name → overwrite that Snapshot
+   * in place (upserting if the backend doesn't hold it, e.g. a bundled default).
+   */
+  save(config: Config, name?: string): Promise<string>;
 }

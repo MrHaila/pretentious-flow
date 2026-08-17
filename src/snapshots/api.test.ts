@@ -17,8 +17,11 @@ function snapshot(name: string, overrides: Record<string, unknown> = {}): Snapsh
   };
 }
 
+type FakeBackend = SnapshotBackend & { savedNames: () => { config: Config; name?: string }[] };
+
 /** Minimal backend double: a fixed list, or programmable failures. */
-function fakeBackend(snapshots: Snapshot[], failWith?: (name: string) => Error): SnapshotBackend {
+function fakeBackend(snapshots: Snapshot[], failWith?: (name: string) => Error): FakeBackend {
+  const saved: { config: Config; name?: string }[] = [];
   return {
     async list() {
       return snapshots.map((s) => s.name);
@@ -29,11 +32,11 @@ function fakeBackend(snapshots: Snapshot[], failWith?: (name: string) => Error):
       if (!found) throw new SnapshotNotFoundError(name);
       return found;
     },
-    async save(config: Config) {
-      snapshots.push(snapshot("minted", { seed: "minted" }));
-      void config;
-      return "minted";
+    async save(config: Config, name?: string) {
+      saved.push({ config, name });
+      return name ?? "minted";
     },
+    savedNames: () => saved,
   };
 }
 
@@ -41,29 +44,28 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("snapshot api seam", () => {
   it("merges bundled defaults with the backend list — backend wins name ties", async () => {
-    const api = createSnapshotApi(fakeBackend([snapshot("first-light"), snapshot("mine")]));
+    const api = createSnapshotApi(fakeBackend([snapshot("translucent-tremolo"), snapshot("mine")]));
     expect(await api.listSnapshots()).toEqual([
+      "apocryphal-clepsydra",
       "auroral-impromptu",
-      "gleaming-mist",
+      "filamentary-accretion",
       "glimmering-ouroboros",
-      "scintillating-estuary",
       "supreme-enjambment",
-      "tortuous-leitmotif",
-      "first-light",
+      "translucent-tremolo",
       "mine",
     ]);
   });
 
   it("get falls back to the bundled defaults when the backend lacks a name", async () => {
     const api = createSnapshotApi(fakeBackend([snapshot("mine")]));
-    const snap = await api.getSnapshot("first-light");
-    expect(snap.name).toBe("first-light");
-    expect(snap.config.seed).toBe("first-light");
+    const snap = await api.getSnapshot("translucent-tremolo");
+    expect(snap.name).toBe("translucent-tremolo");
+    expect(snap.config.seed).toBe("translucent-tremolo");
   });
 
   it("backend failures other than not-found surface — no default masking", async () => {
     const api = createSnapshotApi(fakeBackend([], () => new Error("get snapshot failed: 500")));
-    await expect(api.getSnapshot("first-light")).rejects.toThrow("500");
+    await expect(api.getSnapshot("translucent-tremolo")).rejects.toThrow("500");
   });
 
   it("getSnapshot upgrades legacy configs at the seam", async () => {
@@ -98,5 +100,14 @@ describe("snapshot api seam", () => {
     expect(minted).not.toBe("luminous-light");
     const stored = JSON.parse(storage.get(STORAGE_KEY) ?? "[]") as Snapshot[];
     expect(stored.map((s) => s.name)).toEqual([minted]);
+  });
+
+  it("saveSnapshot passes the overwrite name straight through to the backend", async () => {
+    const backend = fakeBackend([snapshot("mine")]);
+    const api = createSnapshotApi(backend);
+    await api.saveSnapshot(config(), "mine");
+    expect(backend.savedNames()).toEqual([{ config: config(), name: "mine" }]);
+    await api.saveSnapshot(config());
+    expect(backend.savedNames().at(-1)).toEqual({ config: config(), name: undefined });
   });
 });

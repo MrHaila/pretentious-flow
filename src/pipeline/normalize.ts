@@ -11,6 +11,7 @@ const COLORING_DEFAULTS = { widthBoost: 0, turnBoost: 0, turnSharpness: 5 };
  * - `post.lineOpacity` (retired knob — lines now always composite at full
  *   opacity) stripped wherever found.
  * - missing Coloring glow knobs filled with their defaults.
+ * - missing `subSeeds.lines` backfilled from `flow` (pre-lines-era look kept).
  */
 export function normalizeConfig(raw: Record<string, unknown>): Config {
   const config = { ...raw } as Record<string, unknown>;
@@ -22,6 +23,12 @@ export function normalizeConfig(raw: Record<string, unknown>): Config {
     delete config.rasterize;
   }
   if (!config.background) config.background = { ...DEFAULT_BACKGROUND };
+  // pre-lines-era configs: the lines stages derived from the flow stream —
+  // backfill from it so saved art renders bit-identical
+  const subSeeds = config.subSeeds as Record<string, unknown> | undefined;
+  if (subSeeds && !("lines" in subSeeds)) {
+    config.subSeeds = { ...subSeeds, lines: subSeeds.flow };
+  }
   const post = config.post as Record<string, unknown> | undefined;
   if (post && "lineOpacity" in post) {
     const { lineOpacity: _retired, ...postRest } = post;
