@@ -2,6 +2,8 @@
 // boots the worker, versions render requests, coalesces drafts one-in-flight,
 // and recreates the worker when stage-module HMR invalidates its code.
 // The main thread holds config and receives transferred ImageBitmaps.
+// Consumers (viewer, each thumbnail) subscribe; frames route back to the
+// requesting subscription alone — the tag echo is this module's business.
 
 import type { Config, Dims } from "./schemas";
 import type { FrameMsg, RenderOutput, WorkerRequest, WorkerResponse } from "./gpu/protocol";
@@ -40,8 +42,6 @@ export interface RequestOptions {
   draft?: boolean;
   /** Include geometry intermediates in the frame (Stage Editor open). */
   geo?: boolean;
-  /** Echoed on the frame so concurrent requesters can claim their output. */
-  tag?: string;
 }
 
 /** Bounded event log the perf gate correlates input timing against. */
@@ -53,13 +53,22 @@ export interface RenderEvent {
   stale: boolean;
 }
 
+/** A consumer's private frame channel — the only way to receive frames. */
+export interface FrameSubscription {
+  /** Request a render; the returning frame routes to this subscription alone. */
+  request(config: Config, opts: RequestOptions): void;
+  onFrame(cb: (frame: FrameMsg) => void): () => void;
+  /** Retire the consumer: its late frames are closed, never delivered. */
+  dispose(): void;
+}
+
 export interface RenderClient {
   /** Boot the worker (idempotent): warmup + ready handshake with timeout. */
   boot(): Promise<void>;
-  request(config: Config, opts: RequestOptions): void;
+  /** Register a frame consumer — the viewer, each thumbnail, one each. */
+  subscribe(): FrameSubscription;
   exportPng(config: Config): Promise<Blob>;
   stats(): Promise<{ submits: number }>;
-  onFrame(cb: (frame: FrameMsg) => void): () => void;
   onLost(cb: (reason: string) => void): () => void;
   onError(cb: (error: string) => void): () => void;
   renderEvents(): RenderEvent[];
@@ -71,7 +80,14 @@ interface PendingRequest {
   outputs: RenderOutput[];
   geo: boolean;
   dims: Dims;
-  tag?: string;
+  consumer: string;
+}
+
+/** Per-consumer routing state; the key doubles as the wire tag the worker echoes. */
+interface Consumer {
+  frameCbs: Set<(frame: FrameMsg) => void>;
+  /** Latest version sent for this consumer — a frame is stale only within its own consumer (thumbnails render concurrently). */
+  version: number;
 }
 
 export function createRenderClient(factory: TransportFactory = defaultTransport): RenderClient {
@@ -80,14 +96,14 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
   let lost = false;
   let disposed = false;
   let version = 0;
-  /** Latest version sent per consumer ("" = untagged viewer). A frame is stale only within its own consumer — thumbnails render concurrently. */
-  const consumerVersions = new Map<string, number>();
+  /** Routing state per subscription, keyed by the consumer id sent as the wire tag. */
+  const consumers = new Map<string, Consumer>();
+  let nextConsumerId = 0;
   /** Export ids live in their own space — an export must not stale-date in-flight frames. */
   let exportVersion = 0;
   let inFlight = false;
   let pendingDraft: PendingRequest | null = null;
   let lastFull: (PendingRequest & { version: number }) | null = null;
-  const frameSubs = new Set<(frame: FrameMsg) => void>();
   const lostSubs = new Set<(reason: string) => void>();
   const errorSubs = new Set<(error: string) => void>();
   const exportResolvers = new Map<number, (blob: Blob) => void>();
@@ -111,12 +127,13 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
       return; // boot resolves via its own listener below
     }
     if (msg.type === "frame") {
-      const stale = msg.version < (consumerVersions.get(msg.tag ?? "") ?? msg.version);
+      const consumer = consumers.get(msg.tag ?? "");
+      const stale = !consumer || msg.version < consumer.version;
       record({ kind: "frame", version: msg.version, at: performance.now(), dims: msg.dims, stale });
-      if (stale) {
-        closeBitmaps(msg);
+      if (consumer && !stale) {
+        for (const cb of consumer.frameCbs) cb(msg);
       } else {
-        for (const cb of frameSubs) cb(msg);
+        closeBitmaps(msg);
       }
       inFlight = false;
       const p = pendingDraft;
@@ -151,9 +168,11 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
 
   function send(p: PendingRequest, draft: boolean): void {
     if (!transport || lost || disposed) return;
+    const consumer = consumers.get(p.consumer);
+    if (!consumer) return; // subscription disposed — nobody to route the frame to
     version++;
     inFlight = true;
-    consumerVersions.set(p.tag ?? "", version);
+    consumer.version = version;
     record({ kind: "request", version, at: performance.now(), dims: p.dims, stale: false });
     const msg: WorkerRequest = {
       type: "render",
@@ -162,7 +181,7 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
       dims: p.dims,
       outputs: p.outputs,
       geo: p.geo,
-      tag: p.tag,
+      tag: p.consumer,
     };
     transport.postMessage(msg);
     if (!draft) lastFull = { ...p, version };
@@ -217,20 +236,35 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
 
   const client: RenderClient = {
     boot: () => bootImpl(),
-    request(config, opts) {
-      const p: PendingRequest = {
-        config,
-        dims: opts.dims,
-        outputs: opts.outputs ?? ["image"],
-        geo: opts.geo ?? false,
-        tag: opts.tag,
+    subscribe() {
+      const id = `c${++nextConsumerId}`;
+      const consumer: Consumer = { frameCbs: new Set(), version: 0 };
+      consumers.set(id, consumer);
+      return {
+        request(config, opts) {
+          const p: PendingRequest = {
+            config,
+            dims: opts.dims,
+            outputs: opts.outputs ?? ["image"],
+            geo: opts.geo ?? false,
+            consumer: id,
+          };
+          if (opts.draft && inFlight) {
+            pendingDraft = p; // latest draft wins
+            return;
+          }
+          if (!opts.draft) pendingDraft = null; // a full supersedes any pending draft
+          send(p, opts.draft ?? false);
+        },
+        onFrame(cb) {
+          consumer.frameCbs.add(cb);
+          return () => consumer.frameCbs.delete(cb);
+        },
+        dispose() {
+          consumers.delete(id);
+          consumer.frameCbs.clear();
+        },
       };
-      if (opts.draft && inFlight) {
-        pendingDraft = p; // latest draft wins
-        return;
-      }
-      if (!opts.draft) pendingDraft = null; // a full supersedes any pending draft
-      send(p, opts.draft ?? false);
     },
     exportPng(config) {
       return new Promise<Blob>((resolve, reject) => {
@@ -257,10 +291,6 @@ export function createRenderClient(factory: TransportFactory = defaultTransport)
         statsResolver = resolve;
         transport.postMessage({ type: "stats" });
       });
-    },
-    onFrame(cb) {
-      frameSubs.add(cb);
-      return () => frameSubs.delete(cb);
     },
     onLost(cb) {
       lostSubs.add(cb);

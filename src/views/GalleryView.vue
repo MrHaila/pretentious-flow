@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import CreateCard from "../components/CreateCard.vue";
+import DeviceLostWarning from "../components/DeviceLostWarning.vue";
 import GpuWarning from "../components/GpuWarning.vue";
 import SnapshotCard from "../components/SnapshotCard.vue";
 import {
@@ -22,10 +23,7 @@ interface Item {
 const items = ref<Item[]>([]);
 const error = ref<string | null>(null);
 const missing = ref<MissingCapability | null>(null);
-const deviceLost = ref<string | null>(null);
 const router = useRouter();
-
-const unsubLost = renderClient.onLost((reason) => (deviceLost.value = reason));
 
 onMounted(async () => {
   missing.value = await detectCapabilities(() => renderClient.boot());
@@ -39,8 +37,6 @@ onMounted(async () => {
     error.value = String(e);
   }
 });
-
-onUnmounted(unsubLost);
 
 function open(item: Item): void {
   router.push(`/view/${encodeURIComponent(item.name)}`);
@@ -82,7 +78,7 @@ function create(): void {
         @open="open(item)"
       />
     </div>
-    <GpuWarning v-if="deviceLost" overlay title="GPU device lost" text="Reload to retry." />
+    <DeviceLostWarning />
   </main>
 </template>
 

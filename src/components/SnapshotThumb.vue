@@ -7,16 +7,17 @@ import { THUMB_DIMS, type Config } from "../pipeline/schemas";
 const props = defineProps<{ name: string; config: Config }>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 
-const stop = renderClient.onFrame((frame) => {
-  if (frame.tag === `thumb:${props.name}` && canvasRef.value)
-    displayBitmap(canvasRef.value, frame.image);
+// its own subscription — frames land here without any tag hand-matching
+const frames = renderClient.subscribe();
+frames.onFrame((frame) => {
+  if (canvasRef.value) displayBitmap(canvasRef.value, frame.image);
 });
 
 onMounted(() => {
-  renderClient.request(props.config, { dims: THUMB_DIMS, tag: `thumb:${props.name}` });
+  frames.request(props.config, { dims: THUMB_DIMS });
 });
 
-onBeforeUnmount(stop);
+onBeforeUnmount(() => frames.dispose());
 </script>
 
 <template>

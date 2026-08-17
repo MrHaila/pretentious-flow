@@ -2,8 +2,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
+import DeviceLostWarning from "../components/DeviceLostWarning.vue";
 import ExportMenu from "../components/ExportMenu.vue";
-import GpuWarning from "../components/GpuWarning.vue";
 import SaveMenu from "../components/SaveMenu.vue";
 import { renderClient, DRAFT_DIMS } from "../pipeline/client";
 import { frameIntermediates, type Intermediates } from "../pipeline/intermediates";
@@ -27,7 +27,6 @@ const savedAs = ref<string | null>(null);
 const error = ref<string | null>(null);
 const showEditor = ref(false);
 const intermediates = ref<Intermediates | null>(null);
-const deviceLost = ref<string | null>(null);
 /** Current config arrived via a `?c=` deep link and has not been saved yet. */
 const imported = ref(false);
 
@@ -47,8 +46,10 @@ function display(bitmap: ImageBitmap): void {
   if (canvasRef.value) displayBitmap(canvasRef.value, bitmap);
 }
 
-const stopFrames = renderClient.onFrame((frame) => {
-  if (frame.tag) return; // thumbnails claim their own frames
+const frames = renderClient.subscribe();
+
+frames.onFrame((frame) => {
+  // no tag guard — the subscription routes only this view's frames here
   // the viewer canvas's transfer consumes the bitmap — clone for the editor first
   const forEditor =
     frame.post || frame.geo ? createImageBitmap(frame.image).catch(() => null) : null;
@@ -67,11 +68,10 @@ const stopFrames = renderClient.onFrame((frame) => {
   });
 });
 
-const stopLost = renderClient.onLost((reason) => (deviceLost.value = reason));
 const stopError = renderClient.onError((e) => (error.value = e));
 
 function renderFull(): void {
-  renderClient.request(state.config, {
+  frames.request(state.config, {
     dims: PREVIEW_DIMS,
     outputs: showEditor.value ? ["post", "image"] : ["image"],
     geo: showEditor.value,
@@ -116,7 +116,7 @@ watch(showEditor, () => renderFull());
 
 /** Continuous-control drag: low-res draft of the merged config (ticket 06 Q4). */
 function onDraft(slice: StageSlice, values: Record<string, unknown>): void {
-  renderClient.request({ ...state.config, [slice]: values } as typeof state.config, {
+  frames.request({ ...state.config, [slice]: values } as typeof state.config, {
     dims: DRAFT_DIMS,
     outputs: ["post", "image"],
     draft: true,
@@ -179,8 +179,7 @@ async function onSave(mode: SaveMode): Promise<void> {
 }
 
 onBeforeUnmount(() => {
-  stopFrames();
-  stopLost();
+  frames.dispose();
   stopError();
 });
 </script>
@@ -236,7 +235,7 @@ onBeforeUnmount(() => {
       @close="showEditor = false"
       @draft="onDraft"
     />
-    <GpuWarning v-if="deviceLost" overlay title="GPU device lost" text="Reload to retry." />
+    <DeviceLostWarning />
   </main>
 </template>
 

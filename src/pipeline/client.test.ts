@@ -85,6 +85,22 @@ function frame(version: number, bitmap = fakeBitmap()): FrameMsg {
   };
 }
 
+type RenderMsg = Extract<WorkerRequest, { type: "render" }>;
+
+function renderMsgs(transport: FakeTransport): RenderMsg[] {
+  return transport.sent.filter((m): m is RenderMsg => m.type === "render");
+}
+
+/** Answer a render send the way the worker does: same version, echoed tag. */
+function reply(
+  transport: FakeTransport,
+  msg: RenderMsg,
+  image = fakeBitmap(),
+  post: ImageBitmap | null = null,
+): void {
+  transport.receive({ ...frame(msg.version, image), post, tag: msg.tag });
+}
+
 async function booted() {
   const transport = new FakeTransport();
   const client = createRenderClient(() => transport);
@@ -125,149 +141,195 @@ describe("render client boot", () => {
 describe("request scheduling", () => {
   it("sends a full render immediately when idle", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims });
-    const msg = transport.sent.at(-1) as Extract<WorkerRequest, { type: "render" }>;
+    client.subscribe().request(config, { dims });
+    const msg = transport.sent.at(-1) as RenderMsg;
     expect(msg.type).toBe("render");
     expect(msg.version).toBe(1);
     expect(msg.config).toEqual(config);
     expect(msg.outputs).toEqual(["image"]);
     expect(msg.geo).toBe(false);
+    // the subscription's identity rides the wire as the tag — the client mints it
+    expect(typeof msg.tag).toBe("string");
   });
 
   it("coalesces drafts: one in flight, latest pending wins", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims, draft: true }); // v1 in flight
-    client.request(config, { dims, draft: true }); // pending
-    client.request(config, { dims, draft: true }); // pending (replaces)
-    expect(transport.sent.filter((m) => m.type === "render")).toHaveLength(1);
-    transport.receive(frame(1));
+    const sub = client.subscribe();
+    sub.request(config, { dims, draft: true }); // v1 in flight
+    sub.request(config, { dims, draft: true }); // pending
+    sub.request(config, { dims, draft: true }); // pending (replaces)
+    expect(renderMsgs(transport)).toHaveLength(1);
+    reply(transport, renderMsgs(transport)[0]!);
     // pending latest flushed as v2
-    const sent = transport.sent.filter((m) => m.type === "render");
+    const sent = renderMsgs(transport);
     expect(sent).toHaveLength(2);
-    expect(sent[1].version).toBe(2);
+    expect(sent[1]!.version).toBe(2);
   });
 
   it("a full render supersedes a pending draft", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims, draft: true }); // v1 in flight
-    client.request(config, { dims }); // v2 full — sent immediately
-    transport.receive(frame(1)); // stale draft frame arrives
+    const sub = client.subscribe();
+    sub.request(config, { dims, draft: true }); // v1 in flight
+    sub.request(config, { dims }); // v2 full — sent immediately
+    reply(transport, renderMsgs(transport)[0]!); // stale draft frame arrives
     // no pending draft was queued → nothing new sent
-    expect(transport.sent.filter((m) => m.type === "render")).toHaveLength(2);
+    expect(renderMsgs(transport)).toHaveLength(2);
   });
 
   it("a full render drops a queued pending draft so it cannot supersede the full", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims, draft: true }); // v1 in flight
-    client.request(config, { dims, draft: true }); // queued pending (no version bump)
-    client.request(config, { dims }); // v2 full — pending must be discarded
-    transport.receive(frame(1)); // in-flight draft resolves; nothing pending flushes
-    const sent = transport.sent.filter((m) => m.type === "render");
+    const sub = client.subscribe();
+    sub.request(config, { dims, draft: true }); // v1 in flight
+    sub.request(config, { dims, draft: true }); // queued pending (no version bump)
+    sub.request(config, { dims }); // v2 full — pending must be discarded
+    reply(transport, renderMsgs(transport)[0]!); // in-flight draft resolves; nothing flushes
+    const sent = renderMsgs(transport);
     expect(sent).toHaveLength(2); // draft v1 + full v2 only
-    expect(sent[1].version).toBe(2);
-    const fresh = fakeBitmap();
+    expect(sent[1]!.version).toBe(2);
     const seen: number[] = [];
-    client.onFrame((f) => seen.push(f.version));
-    transport.receive(frame(2, fresh)); // full is current → displayed
+    sub.onFrame((f) => seen.push(f.version));
+    reply(transport, sent[1]!); // full is current → displayed
     expect(seen).toEqual([2]);
   });
 
-  it("delivers frames to subscribers and closes stale bitmaps", async () => {
+  it("delivers frames to the subscriber and closes stale bitmaps", async () => {
     const { client, transport } = await booted();
+    const sub = client.subscribe();
     const seen: number[] = [];
-    client.onFrame((f) => seen.push(f.version));
-    client.request(config, { dims, draft: true }); // v1
-    client.request(config, { dims }); // v2
+    sub.onFrame((f) => seen.push(f.version));
+    sub.request(config, { dims, draft: true }); // v1
+    sub.request(config, { dims }); // v2
+    const [draft, full] = renderMsgs(transport);
     const close = vi.fn();
-    const stale = frame(1, { close } as unknown as ImageBitmap);
-    transport.receive(stale); // stale
+    reply(transport, draft!, { close } as unknown as ImageBitmap); // stale
     expect(seen).toEqual([]);
     expect(close).toHaveBeenCalled();
-    const fresh = frame(2);
-    transport.receive(fresh);
+    reply(transport, full!);
     expect(seen).toEqual([2]);
   });
 
   it("closes a stale post bitmap alongside image", async () => {
     const { client, transport } = await booted();
-    client.onFrame(() => {});
-    client.request(config, { dims, draft: true, outputs: ["post", "image"] }); // v1
-    client.request(config, { dims }); // v2 supersedes
+    const sub = client.subscribe();
+    sub.request(config, { dims, draft: true, outputs: ["post", "image"] }); // v1
+    sub.request(config, { dims }); // v2 supersedes
     const closes = [vi.fn(), vi.fn()];
-    transport.receive({
-      ...frame(1, { close: closes[0] } as unknown as ImageBitmap),
-      post: { close: closes[1] } as unknown as ImageBitmap,
-    });
+    reply(
+      transport,
+      renderMsgs(transport)[0]!,
+      { close: closes[0] } as unknown as ImageBitmap,
+      { close: closes[1] } as unknown as ImageBitmap,
+    );
     for (const close of closes) expect(close).toHaveBeenCalled();
-  });
-
-  it("delivers every tagged thumbnail frame — tags are independent consumers", async () => {
-    const { client, transport } = await booted();
-    const got: string[] = [];
-    const closes: Record<string, ReturnType<typeof vi.fn>> = {};
-    client.onFrame((f) => got.push(f.tag!));
-    // gallery mount: every SnapshotThumb requests in the same tick
-    for (const name of ["a", "b", "c"]) {
-      client.request(config, { dims, tag: `thumb:${name}` });
-    }
-    // worker serializes renders — frames return in send order
-    for (const m of transport.sent.filter((m) => m.type === "render")) {
-      const close = vi.fn();
-      closes[m.tag!] = close;
-      transport.receive({ ...frame(m.version, { close } as unknown as ImageBitmap), tag: m.tag });
-    }
-    expect(got).toEqual(["thumb:a", "thumb:b", "thumb:c"]);
-    for (const [tag, close] of Object.entries(closes)) {
-      expect(close, `${tag} bitmap must not be closed`).not.toHaveBeenCalled();
-    }
-  });
-
-  it("a tagged re-request stales only that tag's older frame", async () => {
-    const { client, transport } = await booted();
-    const got: string[] = [];
-    client.onFrame((f) => got.push(f.tag!));
-    client.request(config, { dims, tag: "thumb:a" }); // v1
-    client.request(config, { dims, tag: "thumb:a" }); // v2 supersedes v1
-    client.request(config, { dims, tag: "thumb:b" }); // v3 independent
-    const staleClose = vi.fn();
-    transport.receive({
-      ...frame(1, { close: staleClose } as unknown as ImageBitmap),
-      tag: "thumb:a",
-    });
-    transport.receive({ ...frame(2), tag: "thumb:a" });
-    transport.receive({ ...frame(3), tag: "thumb:b" });
-    expect(staleClose).toHaveBeenCalled();
-    expect(got).toEqual(["thumb:a", "thumb:b"]);
-  });
-
-  it("tagged sends do not stale-date an in-flight untagged frame", async () => {
-    const { client, transport } = await booted();
-    const seen: number[] = [];
-    client.onFrame((f) => {
-      if (!f.tag) seen.push(f.version); // the viewer ignores tagged frames
-    });
-    client.request(config, { dims }); // v1 viewer full, untagged
-    client.request(config, { dims, tag: "thumb:x" }); // v2 tagged
-    transport.receive(frame(1)); // viewer frame must still land
-    transport.receive({ ...frame(2), tag: "thumb:x" });
-    expect(seen).toEqual([1]);
   });
 
   it("passes outputs and geo flags through", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims, outputs: ["post", "image"], geo: true });
-    const msg = transport.sent.at(-1) as Extract<WorkerRequest, { type: "render" }>;
+    client.subscribe().request(config, { dims, outputs: ["post", "image"], geo: true });
+    const msg = transport.sent.at(-1) as RenderMsg;
     expect(msg.outputs).toEqual(["post", "image"]);
     expect(msg.geo).toBe(true);
   });
 
   it("records render events for the perf gate", async () => {
     const { client, transport } = await booted();
-    client.request(config, { dims, draft: true });
-    transport.receive(frame(1));
+    client.subscribe().request(config, { dims, draft: true });
+    reply(transport, renderMsgs(transport)[0]!);
     const events = client.renderEvents();
     expect(events.map((e) => e.kind)).toEqual(["request", "frame"]);
     expect(events[0]!.dims).toEqual(dims);
+  });
+});
+
+describe("subscription routing", () => {
+  it("routes each frame only to its own subscriber — concurrent thumbnails all land", async () => {
+    const { client, transport } = await booted();
+    const thumbs = { a: client.subscribe(), b: client.subscribe(), c: client.subscribe() };
+    const got: Record<string, number> = {};
+    const closes: Record<string, ReturnType<typeof vi.fn>> = {};
+    // gallery mount: every thumbnail requests in the same tick
+    for (const [name, sub] of Object.entries(thumbs)) {
+      sub.onFrame((f) => (got[name] = f.version));
+      sub.request(config, { dims });
+    }
+    // worker serializes renders — frames return in send order
+    for (const m of renderMsgs(transport)) {
+      const close = vi.fn();
+      closes[m.tag!] = close;
+      reply(transport, m, { close } as unknown as ImageBitmap);
+    }
+    expect(got).toEqual({ a: 1, b: 2, c: 3 });
+    for (const [tag, close] of Object.entries(closes)) {
+      expect(close, `${tag} bitmap must not be closed`).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a re-request stales only that subscriber's older frame", async () => {
+    const { client, transport } = await booted();
+    const a = client.subscribe();
+    const b = client.subscribe();
+    const seenA: number[] = [];
+    const seenB: number[] = [];
+    a.onFrame((f) => seenA.push(f.version));
+    b.onFrame((f) => seenB.push(f.version));
+    a.request(config, { dims }); // v1
+    a.request(config, { dims }); // v2 supersedes v1
+    b.request(config, { dims }); // v3 independent
+    const [v1, v2, v3] = renderMsgs(transport);
+    const staleClose = vi.fn();
+    reply(transport, v1!, { close: staleClose } as unknown as ImageBitmap);
+    reply(transport, v2!);
+    reply(transport, v3!);
+    expect(staleClose).toHaveBeenCalled();
+    expect(seenA).toEqual([2]);
+    expect(seenB).toEqual([3]);
+  });
+
+  it("one subscriber's sends never stale-date another's in-flight frame", async () => {
+    const { client, transport } = await booted();
+    const viewer = client.subscribe();
+    const thumb = client.subscribe();
+    const viewerSeen: number[] = [];
+    const thumbSeen: number[] = [];
+    viewer.onFrame((f) => viewerSeen.push(f.version));
+    thumb.onFrame((f) => thumbSeen.push(f.version));
+    viewer.request(config, { dims }); // v1 viewer full
+    thumb.request(config, { dims }); // v2 thumbnail — must not stale v1
+    const [v1, v2] = renderMsgs(transport);
+    reply(transport, v1!);
+    reply(transport, v2!);
+    // the viewer frame lands with no tag guard to thank — routing is the client's job
+    expect(viewerSeen).toEqual([1]);
+    expect(thumbSeen).toEqual([2]);
+  });
+
+  it("a disposed subscription's late frames are closed, not delivered", async () => {
+    const { client, transport } = await booted();
+    const sub = client.subscribe();
+    sub.request(config, { dims });
+    const msg = renderMsgs(transport)[0]!;
+    const close = vi.fn();
+    const seen: number[] = [];
+    const other = client.subscribe();
+    other.onFrame((f) => seen.push(f.version));
+    sub.dispose();
+    reply(transport, msg, { close } as unknown as ImageBitmap);
+    expect(close).toHaveBeenCalled();
+    expect(seen).toEqual([]);
+  });
+
+  it("onFrame's stop detaches the callback but keeps the subscription routable", async () => {
+    const { client, transport } = await booted();
+    const sub = client.subscribe();
+    const seen: number[] = [];
+    const stop = sub.onFrame((f) => seen.push(f.version));
+    stop();
+    sub.request(config, { dims });
+    const msg = renderMsgs(transport)[0]!;
+    reply(transport, msg);
+    expect(seen).toEqual([]);
+    // the frame was fresh — the bitmap is the consumer's to manage, not closed
+    expect(msg.tag).toBeDefined();
   });
 });
 
