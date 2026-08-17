@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import { randomName } from "../lib/names";
 import { randomSeed } from "../lib/rng";
 import type { Config, StageSlice } from "../pipeline/schemas";
+import { slicesByCategory, type RandomizeCategory } from "../pipeline/registry";
 import { randomizeSlice } from "../components/editor/controls";
 import * as flowField from "../config/flow-field";
 import * as seedPoints from "../config/seed-points";
@@ -39,15 +40,10 @@ function withDerivedSubSeeds(config: Config): Config {
   };
 }
 
-export type SubSeedCategory = keyof Config["subSeeds"];
+export type SubSeedCategory = RandomizeCategory;
 
-/** Editor stages per randomize category — header reroll buttons match the editor's ⟳. */
-export const categorySlices: Record<SubSeedCategory, StageSlice[]> = {
-  flow: ["flowField"],
-  lines: ["seedPoints", "pathTracing", "mask"],
-  color: ["coloring", "background"],
-  post: ["post"],
-};
+/** Editor stages per randomize category — derived from the Stage registry. */
+export const categorySlices = slicesByCategory();
 
 interface AppState {
   config: Config;

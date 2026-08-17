@@ -6,6 +6,7 @@ import { maskStage } from "./stages/mask";
 import { pathTracingStage } from "./stages/path-tracing";
 import { seedPointsStage } from "./stages/seed-points";
 import type { Config } from "./schemas";
+import { paneOf } from "./registry";
 import type { RunReport, StageName } from "./intermediates";
 
 type StageKey = string;
@@ -69,27 +70,27 @@ export function runGeometry(config: Config, cache = new PipelineCache()): Geomet
   const track = tracker(cache, report);
 
   const fieldK = key(subSeeds.flow, "field", config.flowField);
-  const field = track("field", fieldK, () =>
+  const field = track(paneOf("flowField"), fieldK, () =>
     flowFieldStage(config.flowField, deriveRng(subSeeds.flow, "field")),
   );
 
   const seedPointsK = key(subSeeds.lines, "seeds", config.seedPoints);
-  const seedPoints = track("seedPoints", seedPointsK, () =>
+  const seedPoints = track(paneOf("seedPoints"), seedPointsK, () =>
     seedPointsStage(config.seedPoints, deriveRng(subSeeds.lines, "seeds")),
   );
 
   const linesK = key(fieldK, seedPointsK, config.pathTracing);
-  const lines = track("lines", linesK, () =>
+  const lines = track(paneOf("pathTracing"), linesK, () =>
     pathTracingStage(field, seedPoints, config.pathTracing, deriveRng(subSeeds.lines, "trace")),
   );
 
   const maskedK = key(linesK, config.mask);
-  const maskedLines = track("maskedLines", maskedK, () =>
+  const maskedLines = track(paneOf("mask"), maskedK, () =>
     maskStage(lines, config.mask, deriveRng(subSeeds.lines, "mask")),
   );
 
   const coloredK = key(maskedK, subSeeds.color, config.coloring);
-  const coloredLines = track("coloredLines", coloredK, () =>
+  const coloredLines = track(paneOf("coloring"), coloredK, () =>
     coloringStage(maskedLines, config.coloring, deriveRng(subSeeds.color, "color")),
   );
 
