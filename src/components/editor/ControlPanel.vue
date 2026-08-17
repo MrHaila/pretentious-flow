@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { reactive } from "vue";
-import { state, setSlice } from "../../state/store";
+import { commitKnob, setSlice, state } from "../../state/store";
 import type { StageSlice } from "../../pipeline/schemas";
 import { randomizeSlice } from "../../config/declarations";
 import { formatValue, type StageControls } from "./controls";
 
 const props = defineProps<{ stage: StageControls }>();
-const emit = defineEmits<{ draft: [slice: StageSlice, values: Record<string, unknown>] }>();
+const emit = defineEmits<{ draft: [slice: StageSlice, key: string, value: number] }>();
 
 /** Live slider values while dragging — committed to the config on release. */
 const drafts = reactive<Record<string, number>>({});
@@ -15,17 +15,13 @@ function sliceValues(): Record<string, unknown> {
   return state.config[props.stage.slice as StageSlice] as unknown as Record<string, unknown>;
 }
 
-function merged(key: string, value: number): Record<string, unknown> {
-  return { ...sliceValues(), [key]: value };
-}
-
 function onDraftInput(key: string, value: number): void {
-  emit("draft", props.stage.slice, merged(key, value));
+  emit("draft", props.stage.slice, key, value);
 }
 
 function commit(key: string, value: number | string): void {
   delete drafts[key];
-  setSlice(props.stage.slice, { ...sliceValues(), [key]: value });
+  commitKnob(props.stage.slice, key, value);
 }
 
 function randomize(): void {

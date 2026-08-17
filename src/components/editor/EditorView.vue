@@ -17,7 +17,7 @@ import { fit, viewport, zoom100, zoomBy } from "./viewport";
 const props = defineProps<{ intermediates: Intermediates }>();
 const emit = defineEmits<{
   close: [];
-  draft: [slice: StageSlice, values: Record<string, unknown>];
+  draft: [slice: StageSlice, key: string, value: number];
 }>();
 
 /** True zoom %: native preview pixels per CSS pixel (100% = 1:1 pixels). */
@@ -125,7 +125,7 @@ const rows = computed(() =>
           :native-width="PREVIEW_DIMS.width"
           :native-height="PREVIEW_DIMS.height"
         />
-        <ControlPanel :stage="row.stage" @draft="(k, v) => emit('draft', k, v)" />
+        <ControlPanel :stage="row.stage" @draft="(s, k, v) => emit('draft', s, k, v)" />
       </section>
     </div>
   </div>

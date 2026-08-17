@@ -12,7 +12,7 @@ import { displayBitmap } from "../lib/bitmap";
 import { getSnapshot } from "../snapshots/api";
 import { decodeConfigPayload, deepLinkUrl } from "../snapshots/link";
 import { save, type SaveMode } from "../snapshots/save";
-import { loadConfig, reroll, state } from "../state/store";
+import { loadConfig, reroll, state, withKnob } from "../state/store";
 
 const props = defineProps<{ name?: string }>();
 
@@ -115,8 +115,8 @@ watch(
 watch(showEditor, () => renderFull());
 
 /** Continuous-control drag: low-res draft of the merged config (ticket 06 Q4). */
-function onDraft(slice: StageSlice, values: Record<string, unknown>): void {
-  frames.request({ ...state.config, [slice]: values } as typeof state.config, {
+function onDraft(slice: StageSlice, key: string, value: number): void {
+  frames.request(withKnob(slice, key, value), {
     dims: DRAFT_DIMS,
     outputs: ["post", "image"],
     draft: true,

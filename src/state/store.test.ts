@@ -1,17 +1,146 @@
 import { describe, expect, it } from "vitest";
+import { nextTick, watch } from "vue";
 import storeSource from "./store.ts?raw";
+import { emitConfigSliceChanged } from "../config/hmr";
 import {
   categorySlices,
+  commitKnob,
   defaultConfig,
   randomConfig,
   reroll,
+  setSlice,
   state,
+  withKnob,
   type SubSeedCategory,
 } from "./store";
 
 describe("store module seams", () => {
   it("imports generation semantics from config declarations, not the editor (no state→UI imports)", () => {
     expect(storeSource).not.toMatch(/["'][^"']*components\//);
+  });
+});
+
+describe("commitKnob — the one editor commit path", () => {
+  it("merges one knob into its slice: siblings, other slices and sub-seeds untouched", () => {
+    state.config = defaultConfig();
+    const before = JSON.parse(JSON.stringify(state.config));
+    const subSeeds = state.config.subSeeds;
+    commitKnob("post", "bloomIntensity", 0.42);
+    expect(state.config.post.bloomIntensity).toBe(0.42);
+    // sibling knob kept, other slices exactly as they were
+    expect(state.config.post.bloomRadius).toBe(before.post.bloomRadius);
+    for (const slice of [
+      "flowField",
+      "seedPoints",
+      "pathTracing",
+      "mask",
+      "coloring",
+      "background",
+    ] as const) {
+      expect(state.config[slice]).toEqual(before[slice]);
+    }
+    // slice commits never touch sub-seed derivation
+    expect(state.config.subSeeds).toBe(subSeeds);
+  });
+
+  it("produces exactly one new config identity per change (watcher fires once)", async () => {
+    state.config = defaultConfig();
+    let fires = 0;
+    const stop = watch(
+      () => state.config,
+      () => fires++,
+    );
+    try {
+      commitKnob("mask", "size", 1.1);
+      await nextTick();
+      expect(fires).toBe(1);
+      // one fire per change — no double renders from a single commit
+      commitKnob("coloring", "hueBase", 120);
+      await nextTick();
+      expect(fires).toBe(2);
+    } finally {
+      stop();
+    }
+  });
+});
+
+describe("withKnob — the single knob merge, pure", () => {
+  it("previews exactly what commitKnob commits, without changing state", () => {
+    state.config = defaultConfig();
+    const before = state.config;
+    const preview = withKnob("post", "bloomRadius", 13);
+    // pure: no identity change, no content change — drafts never commit
+    expect(state.config).toBe(before);
+    commitKnob("post", "bloomRadius", 13);
+    expect(state.config).toEqual(preview);
+  });
+});
+
+describe("setSlice — whole-slice commits (editor ⟳, HMR pushes)", () => {
+  it("replaces one slice in a single identity change; sub-seeds kept", async () => {
+    state.config = defaultConfig();
+    const before = JSON.parse(JSON.stringify(state.config));
+    const subSeeds = state.config.subSeeds;
+    let fires = 0;
+    const stop = watch(
+      () => state.config,
+      () => fires++,
+    );
+    try {
+      setSlice("mask", { ...before.mask, shape: "circle" });
+      await nextTick();
+      expect(state.config.mask).toEqual({ ...before.mask, shape: "circle" });
+      expect(state.config.subSeeds).toBe(subSeeds);
+      expect(fires).toBe(1);
+    } finally {
+      stop();
+    }
+  });
+
+  it("a seed value re-derives every sub-seed", () => {
+    state.config = defaultConfig();
+    setSlice("seed", "module-seed");
+    expect(state.config.seed).toBe("module-seed");
+    expect(state.config.subSeeds).toEqual({
+      flow: "module-seed:flow",
+      lines: "module-seed:lines",
+      color: "module-seed:color",
+      post: "module-seed:post",
+    });
+  });
+});
+
+describe("HMR slice pushes route through the commit path", () => {
+  it("a stage slice push lands as one identity change, sub-seeds kept", async () => {
+    state.config = defaultConfig();
+    const before = JSON.parse(JSON.stringify(state.config));
+    let fires = 0;
+    const stop = watch(
+      () => state.config,
+      () => fires++,
+    );
+    try {
+      emitConfigSliceChanged({ slice: "mask", value: { ...before.mask, shape: "circle" } });
+      await nextTick();
+      expect(state.config.mask.shape).toBe("circle");
+      expect(state.config.mask).toEqual({ ...before.mask, shape: "circle" });
+      expect(state.config.subSeeds).toEqual(before.subSeeds);
+      expect(fires).toBe(1);
+    } finally {
+      stop();
+    }
+  });
+
+  it("a seed push re-derives every sub-seed (same path as setSlice)", () => {
+    state.config = defaultConfig();
+    emitConfigSliceChanged({ slice: "seed", value: "hmr-seed" });
+    expect(state.config.seed).toBe("hmr-seed");
+    expect(state.config.subSeeds).toEqual({
+      flow: "hmr-seed:flow",
+      lines: "hmr-seed:lines",
+      color: "hmr-seed:color",
+      post: "hmr-seed:post",
+    });
   });
 });
 

@@ -12,7 +12,7 @@ import * as coloring from "../config/coloring";
 import * as background from "../config/background";
 import * as post from "../config/post";
 import { seed as defaultSeed } from "../config/seed";
-import { onConfigSliceChanged } from "../config/hmr";
+import { onConfigSliceChanged, type ConfigSlice } from "../config/hmr";
 
 export function defaultConfig(): Config {
   return withDerivedSubSeeds({
@@ -99,9 +99,38 @@ export function randomConfig(): Config {
   return config as unknown as Config;
 }
 
-/** Replace one Stage's config slice (editor controls, HMR pushes). */
-export function setSlice(slice: StageSlice, value: unknown): void {
-  state.config = { ...state.config, [slice]: value };
+/**
+ * The Config with one slice replaced — the single slice merge. A pushed seed
+ * re-derives every sub-seed. Pure: callers commit it or preview it.
+ */
+function withSlice(slice: ConfigSlice, value: unknown): Config {
+  if (slice === "seed") {
+    // a new image Seed re-derives every sub-seed
+    return withDerivedSubSeeds({ ...state.config, seed: value as string });
+  }
+  return { ...state.config, [slice]: value } as Config;
+}
+
+/**
+ * The one commit path for whole-slice values (editor ⟳, HMR pushes): a
+ * single config identity change. (`setSeed` is the label-only seed change.)
+ */
+export function setSlice(slice: ConfigSlice, value: unknown): void {
+  state.config = withSlice(slice, value);
+}
+
+/**
+ * The Config one editor knob change produces — the single knob merge. Pure:
+ * drag drafts render it (via the view), `commitKnob` commits it.
+ */
+export function withKnob(slice: StageSlice, key: string, value: unknown): Config {
+  const current = state.config[slice] as unknown as Record<string, unknown>;
+  return withSlice(slice, { ...current, [key]: value });
+}
+
+/** Commit one editor knob (a control's change event): one identity change. */
+export function commitKnob(slice: StageSlice, key: string, value: unknown): void {
+  state.config = withKnob(slice, key, value);
 }
 
 /** Change the image Seed label. Sub-seeds (real randomness) are untouched. */
@@ -110,11 +139,4 @@ export function setSeed(seed: string): void {
 }
 
 // Vite HMR on config modules pushes new slice values into the live config.
-onConfigSliceChanged(({ slice, value }) => {
-  if (slice === "seed") {
-    // a new image Seed re-derives every sub-seed
-    state.config = withDerivedSubSeeds({ ...state.config, seed: value as string });
-    return;
-  }
-  state.config = { ...state.config, [slice]: value };
-});
+onConfigSliceChanged(({ slice, value }) => setSlice(slice, value));
