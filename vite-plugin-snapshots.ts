@@ -2,10 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Connect, Plugin } from "vite";
 import type { ServerResponse } from "node:http";
-import { randomName } from "./src/lib/names.js";
+import { mintName } from "./src/snapshots/mint.js";
 
 const SNAPSHOTS_DIR = path.resolve(import.meta.dirname, "snapshots");
+const DEFAULTS_DIR = path.resolve(import.meta.dirname, "src/snapshots/defaults");
 const DEFAULT_SNAPSHOT_NAME = "mannerist-mist";
+
+/** Test seams: injectable dirs; production defaults to the repo layout. */
+export interface SnapshotsPluginOptions {
+  /** Snapshot JSON dir the middleware serves. */
+  dir?: string;
+  /** Bundled-defaults dir whose JSON basenames are the reserved names. */
+  defaultsDir?: string;
+}
 
 interface SnapshotPayload {
   config: unknown;
@@ -34,22 +43,30 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-function snapshotNames(): string[] {
+function snapshotNames(dir: string): string[] {
   return fs
-    .readdirSync(SNAPSHOTS_DIR)
+    .readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .map((f) => f.slice(0, -".json".length))
     .sort();
 }
 
-function writeDefaultSnapshot(): void {
-  const file = path.join(SNAPSHOTS_DIR, `${DEFAULT_SNAPSHOT_NAME}.json`);
+function writeDefaultSnapshot(dir: string): void {
+  const file = path.join(dir, `${DEFAULT_SNAPSHOT_NAME}.json`);
   if (fs.existsSync(file)) return;
   const config = JSON.parse(
     fs.readFileSync(path.resolve(import.meta.dirname, "src/config/default-snapshot.json"), "utf8"),
   ) as unknown;
   const snapshot = { name: DEFAULT_SNAPSHOT_NAME, createdAt: new Date().toISOString(), config };
   fs.writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
+}
+
+/**
+ * Reserved names every dev mint must re-roll past: the bundled defaults.
+ * Node-side twin of defaults.ts's glob import — a file's basename is its name.
+ */
+function reservedNames(defaultsDir: string): Set<string> {
+  return new Set(snapshotNames(defaultsDir));
 }
 
 /**
@@ -65,26 +82,28 @@ function sanitizeName(raw: string): string {
 /**
  * Dev-server middleware exposing Snapshots as JSON files under `snapshots/`.
  * GET /api/snapshots → names; GET /api/snapshots/:name → snapshot;
- * POST /api/snapshots → save (mints a fresh two-word name; a name in the
- * body overwrites that Snapshot in place).
+ * POST /api/snapshots → save (mints a fresh two-word name through the shared
+ * mint module; a name in the body overwrites that Snapshot in place).
  * Seeds a default snapshot on first run.
  */
-export function snapshotsPlugin(): Plugin {
+export function snapshotsPlugin(options: SnapshotsPluginOptions = {}): Plugin {
+  const snapshotsDir = options.dir ?? SNAPSHOTS_DIR;
   return {
     name: "pretentious-flow:snapshots",
     configureServer(server) {
-      fs.mkdirSync(SNAPSHOTS_DIR, { recursive: true });
-      writeDefaultSnapshot();
+      fs.mkdirSync(snapshotsDir, { recursive: true });
+      writeDefaultSnapshot(snapshotsDir);
+      const reserved = reservedNames(options.defaultsDir ?? DEFAULTS_DIR);
       server.middlewares.use("/api/snapshots", (req, res, next) => {
         void (async () => {
           const url = new URL(req.url ?? "/", "http://localhost");
           const name = url.pathname.replace(/^\/+/, "").replace(/\.json$/, "");
           if (req.method === "GET" && !name) {
-            send(res, 200, snapshotNames());
+            send(res, 200, snapshotNames(snapshotsDir));
             return;
           }
           if (req.method === "GET") {
-            const file = path.join(SNAPSHOTS_DIR, `${name}.json`);
+            const file = path.join(snapshotsDir, `${name}.json`);
             if (!name || !fs.existsSync(file)) {
               send(res, 404, { error: "not found" });
               return;
@@ -104,31 +123,29 @@ export function snapshotsPlugin(): Plugin {
                 config: { ...config, seed: saveName },
               };
               fs.writeFileSync(
-                path.join(SNAPSHOTS_DIR, `${saveName}.json`),
+                path.join(snapshotsDir, `${saveName}.json`),
                 `${JSON.stringify(snapshot, null, 2)}\n`,
               );
               send(res, 200, { name: saveName });
               return;
             }
-            // a save mints a fresh pretentious name; a taken name rerolls,
-            // and only pathological collisions fall back to number suffixes
-            let base = sanitizeName(randomName());
-            for (let i = 0; i < 8 && fs.existsSync(path.join(SNAPSHOTS_DIR, `${base}.json`)); i++) {
-              base = sanitizeName(randomName());
-            }
-            let saveName = base;
-            let file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
-            for (let i = 2; fs.existsSync(file); i++) {
-              saveName = `${base}-${i}`;
-              file = path.join(SNAPSHOTS_DIR, `${saveName}.json`);
-            }
-            // name == seed: keep the stored seed in sync with any sanitizing
+            // a save mints through the shared mint module: taken = a file in
+            // this dir OR a bundled default (reserved) — identical rolls
+            // reroll, only pathological collisions fall back to suffixes
+            const saveName = mintName({
+              isTaken: (candidate) =>
+                fs.existsSync(path.join(snapshotsDir, `${candidate}.json`)) ||
+                reserved.has(candidate),
+            });
             const snapshot = {
               name: saveName,
               createdAt: new Date().toISOString(),
               config: { ...config, seed: saveName },
             };
-            fs.writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
+            fs.writeFileSync(
+              path.join(snapshotsDir, `${saveName}.json`),
+              `${JSON.stringify(snapshot, null, 2)}\n`,
+            );
             send(res, 200, { name: saveName });
             return;
           }

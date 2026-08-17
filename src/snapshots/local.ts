@@ -1,7 +1,7 @@
-import { randomName } from "../lib/names";
 import type { Config } from "../pipeline/schemas";
 import type { Snapshot, SnapshotBackend } from "./backend";
 import { SnapshotNotFoundError } from "./backend";
+import { mintName } from "./mint";
 
 /** Single versioned localStorage key holding the Snapshot array. */
 export const STORAGE_KEY = "pf:snapshots:v1";
@@ -12,15 +12,6 @@ export interface LocalBackendOptions {
    * re-roll past them so a save never shadows a curated Snapshot.
    */
   isReserved?: (name: string) => boolean;
-}
-
-/** Roll a fresh two-word name; identical mints reroll, pathological collisions suffix. */
-function mintName(taken: (name: string) => boolean): string {
-  let base = randomName();
-  for (let i = 0; i < 8 && taken(base); i++) base = randomName();
-  let name = base;
-  for (let i = 2; taken(name); i++) name = `${base}-${i}`;
-  return name;
 }
 
 /** Corrupt or non-array stored values read as an empty list — never a crash. */
@@ -61,7 +52,7 @@ export function createLocalBackend(
         const stored = new Set(snapshots.map((s) => s.name));
         const taken = (candidate: string): boolean =>
           stored.has(candidate) || isReserved(candidate);
-        name = mintName(taken);
+        name = mintName({ isTaken: taken });
         snapshots.push({
           name,
           createdAt: new Date().toISOString(),

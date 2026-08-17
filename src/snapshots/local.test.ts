@@ -98,6 +98,19 @@ describe("local snapshot backend", () => {
     expect(second).toBe("luminous-light-2");
   });
 
+  it("re-rolls a mint past reserved names — never shadows a bundled default", async () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify([]));
+    pinName(); // every mint is "luminous-light", which is reserved
+    const backend = createLocalBackend(storage, {
+      isReserved: (name) => name === "luminous-light",
+    });
+    const name = await backend.save(config());
+    expect(name).not.toBe("luminous-light");
+    expect(name).toBe("luminous-light-2");
+    expect(await backend.list()).toEqual([name]);
+  });
+
   it("treats an unparseable stored value as an empty list, never a crash", async () => {
     const storage = memoryStorage();
     storage.setItem(STORAGE_KEY, "{corrupt json");
