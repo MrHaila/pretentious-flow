@@ -1,8 +1,8 @@
 {
-  "name": "gleaming-mist",
-  "createdAt": "2026-08-15T19:33:22.750Z",
+  "name": "apocryphal-clepsydra",
+  "createdAt": "2026-08-17T16:16:59.763Z",
   "config": {
-    "seed": "gleaming-mist",
+    "seed": "apocryphal-clepsydra",
     "subSeeds": {
       "flow": "2x01pd1h",
       "color": "n7dwohr5",
@@ -37,18 +37,18 @@
       "mapScale": 3.6,
       "saturation": 20,
       "lightness": 35,
-      "widthBoost": 10,
-      "turnBoost": 95,
-      "turnSharpness": 7
+      "widthBoost": 85,
+      "turnBoost": 100,
+      "turnSharpness": 20
     },
     "background": {
       "hue": 240,
-      "lightness": 19.5
+      "lightness": 4
     },
     "post": {
-      "bloomIntensity": 0.78,
-      "bloomRadius": 8,
-      "bloomThreshold": 0.2,
+      "bloomIntensity": 0.12,
+      "bloomRadius": 3,
+      "bloomThreshold": 0.56,
       "toneContrast": 2.5,
       "tonePivot": 0.55
     }

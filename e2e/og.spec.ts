@@ -10,7 +10,7 @@ import { painted, pngDims } from "./helpers";
  * per snapshot. The spec's config reads OG_SNAPSHOT (set by scripts/og.mjs).
  * Default is the app's canonical first Snapshot (the dev-server seed).
  */
-const snapshotName = process.env.OG_SNAPSHOT || "first-light";
+const snapshotName = process.env.OG_SNAPSHOT || "mannerist-mist";
 const OUT_PATH = join(process.cwd(), "public", "og-image.png");
 
 /** In-page: full-res PNG → center-crop → stepped-downscale → 1200×630 data URL. */

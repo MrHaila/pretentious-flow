@@ -1,52 +1,52 @@
 {
-  "seed": "first-light",
+  "seed": "mannerist-mist",
   "subSeeds": {
-    "flow": "first-light:flow",
-    "color": "first-light:color",
-    "post": "first-light:post"
+    "flow": "m1k0jllf",
+    "color": "5f5lddqg",
+    "post": "6bvbn7tl"
   },
   "flowField": {
-    "noise": "value",
-    "scale": 3,
-    "bend": 1,
-    "octaves": 2,
-    "persistence": 0.65,
-    "angleOffsetDeg": 0
+    "noise": "perlin",
+    "scale": 2.8,
+    "bend": 0.65,
+    "octaves": 1,
+    "persistence": 0.9,
+    "angleOffsetDeg": 5
   },
   "seedPoints": {
-    "count": 400
+    "count": 440
   },
   "pathTracing": {
-    "maxWidth": 12
+    "maxWidth": 11.5
   },
   "mask": {
     "shape": "oval",
-    "size": 0.45,
-    "aspect": 1.15,
-    "falloff": "smoothstep",
-    "softness": 0.5,
-    "endVariance": 0.35,
-    "originCull": 0.97
+    "size": 0.7,
+    "aspect": 1.45,
+    "falloff": "linear",
+    "softness": 0.7,
+    "endVariance": 0.05,
+    "originCull": 0.76
   },
   "coloring": {
-    "hueBase": 210,
-    "hueRange": 120,
-    "mapScale": 2,
-    "saturation": 70,
-    "lightness": 60,
-    "widthBoost": 0,
-    "turnBoost": 0,
-    "turnSharpness": 5
-  },
-  "background": {
-    "hue": 230,
-    "lightness": 5.5
+    "hueBase": 140,
+    "hueRange": 260,
+    "mapScale": 3.1,
+    "saturation": 45,
+    "lightness": 70,
+    "widthBoost": 15,
+    "turnBoost": 25,
+    "turnSharpness": 6
   },
   "post": {
-    "bloomIntensity": 0.5,
-    "bloomRadius": 8,
-    "bloomThreshold": 0.58,
-    "toneContrast": 1.25,
-    "tonePivot": 0.5
+    "bloomIntensity": 0.04,
+    "bloomRadius": 11,
+    "bloomThreshold": 0.02,
+    "toneContrast": 1.5,
+    "tonePivot": 0.55
+  },
+  "background": {
+    "hue": 95,
+    "lightness": 3.5
   }
 }
