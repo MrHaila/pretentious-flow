@@ -6,6 +6,7 @@ import {
   drawSeedPoints as drawSeedPointsFn,
 } from "../../pipeline/inspect";
 import type { Intermediates } from "../../pipeline/intermediates";
+import { paneOf, type PaneName } from "../../pipeline/registry";
 import type { StageSlice } from "../../pipeline/schemas";
 import { PREVIEW_DIMS } from "../../pipeline/schemas";
 import ControlPanel from "./ControlPanel.vue";
@@ -84,18 +85,24 @@ const drawBackground = lazyDraw(
   (background) => (ctx) => ctx.drawImage(background, 0, 0, PREVIEW_DIMS.width, PREVIEW_DIMS.height),
 );
 
-const rows = computed(() => {
-  const draw: Record<string, ComputedRef<Drawer>> = {
-    flowField: drawField,
-    seedPoints: drawSeedPoints,
-    pathTracing: drawLines,
-    mask: drawMasked,
-    coloring: drawColored,
-    post: drawPost,
-    background: drawBackground,
-  };
-  return stageControls.map((stage) => ({ stage, draw: draw[stage.slice]!.value }));
-});
+/**
+ * One drawer per pane binding, compile-exhaustive against the registry — a
+ * new Stage without a drawer fails the build, not the editor.
+ */
+const drawByPane: Record<PaneName, ComputedRef<Drawer>> = {
+  field: drawField,
+  seedPoints: drawSeedPoints,
+  lines: drawLines,
+  maskedLines: drawMasked,
+  coloredLines: drawColored,
+  post: drawPost,
+  background: drawBackground,
+};
+
+const rows = computed(() =>
+  // rows come from the registry (controls.ts); panes bind via paneOf
+  stageControls.map((stage) => ({ stage, draw: drawByPane[paneOf(stage.slice)].value })),
+);
 </script>
 
 <template>

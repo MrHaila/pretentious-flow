@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig } from "../state/store";
-import { stageRegistry, stageSlices, slicesByCategory, type RandomizeCategory } from "./registry";
+import {
+  geometryPanes,
+  stageRegistry,
+  stageSlices,
+  slicesByCategory,
+  type RandomizeCategory,
+} from "./registry";
 
 describe("stage registry", () => {
   it("declares exactly the Config's stage slices — every one, each exactly once", () => {
@@ -30,5 +36,19 @@ describe("stage registry", () => {
     // categories partition the registry exactly — no slice in two categories
     const grouped = categories.flatMap((category) => by[category]);
     expect(grouped.sort()).toEqual([...stageSlices].sort());
+  });
+
+  it("declares where every Stage runs, geometry Stages leading the Pipeline", () => {
+    // geometry Stages run first (runGeometry), pixel Stages after them as GPU
+    // passes — the payload/Intermediates derivations assume this shape
+    const kinds = stageRegistry.map((stage) => stage.kind);
+    expect(new Set(kinds)).toEqual(new Set(["geometry", "pixel"]));
+    expect(kinds.lastIndexOf("geometry")).toBeLessThan(kinds.indexOf("pixel"));
+  });
+
+  it("derives the geometry panes — the payload/Intermediates key set — in Pipeline order", () => {
+    expect(geometryPanes).toEqual(
+      stageRegistry.filter((stage) => stage.kind === "geometry").map((stage) => stage.pane),
+    );
   });
 });

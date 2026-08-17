@@ -1,8 +1,8 @@
 // The Stage registry: each Stage declared exactly once — slice key, Pipeline
-// order (array order), display title, pane binding, randomize category.
-// schemas.ts stays the single source of the Config slice interfaces and
-// StageSlice/StageName unions; this registry is typed against them (plus the
-// never-assertions below), so the compiler — not review — catches a Stage
+// order (array order), display title, pane binding, randomize category, where
+// it runs. schemas.ts stays the single source of the Config slice interfaces
+// and StageSlice/StageName unions; this registry is typed against them (plus
+// the never-assertions below), so the compiler — not review — catches a Stage
 // declared in one place but missing from the other. Adding a Stage: write the
 // implementation, add one entry here (and its renderer pass).
 import type { StageName } from "./intermediates";
@@ -21,6 +21,8 @@ export interface StageEntry {
   pane: StageName;
   /** Randomize category — the sub-seed stream rerolling this Stage replaces. */
   category: RandomizeCategory;
+  /** Where this Stage runs: geometry in runGeometry, pixel as GPU passes (composite last, ADR 0001). */
+  kind: "geometry" | "pixel";
 }
 
 /**
@@ -28,13 +30,37 @@ export interface StageEntry {
  * (Post FX, Background — composite last, ADR 0001) inside the render worker.
  */
 export const stageRegistry = [
-  { slice: "flowField", title: "Flow Field", pane: "field", category: "flow" },
-  { slice: "seedPoints", title: "Seed Points", pane: "seedPoints", category: "lines" },
-  { slice: "pathTracing", title: "Path Tracing", pane: "lines", category: "lines" },
-  { slice: "mask", title: "Mask", pane: "maskedLines", category: "lines" },
-  { slice: "coloring", title: "Coloring", pane: "coloredLines", category: "color" },
-  { slice: "post", title: "FX", pane: "post", category: "post" },
-  { slice: "background", title: "Background", pane: "background", category: "color" },
+  { slice: "flowField", title: "Flow Field", pane: "field", category: "flow", kind: "geometry" },
+  {
+    slice: "seedPoints",
+    title: "Seed Points",
+    pane: "seedPoints",
+    category: "lines",
+    kind: "geometry",
+  },
+  {
+    slice: "pathTracing",
+    title: "Path Tracing",
+    pane: "lines",
+    category: "lines",
+    kind: "geometry",
+  },
+  { slice: "mask", title: "Mask", pane: "maskedLines", category: "lines", kind: "geometry" },
+  {
+    slice: "coloring",
+    title: "Coloring",
+    pane: "coloredLines",
+    category: "color",
+    kind: "geometry",
+  },
+  { slice: "post", title: "FX", pane: "post", category: "post", kind: "pixel" },
+  {
+    slice: "background",
+    title: "Background",
+    pane: "background",
+    category: "color",
+    kind: "pixel",
+  },
 ] as const satisfies readonly StageEntry[];
 
 // Compile-time exhaustiveness: every StageSlice declared exactly once. The
@@ -60,6 +86,17 @@ export type _NoStageSliceDeclaredTwice = Never<DuplicateSlice<RegistrySlices>>;
 
 /** All stage slices in Pipeline order. */
 export const stageSlices: StageSlice[] = stageRegistry.map((stage) => stage.slice);
+
+/** Every pane binding in the registry — tables keyed by it (e.g. editor drawers) are compile-exhaustive. */
+export type PaneName = (typeof stageRegistry)[number]["pane"];
+
+/** Panes of the geometry Stages — the key set of the worker payload and Intermediates' geometry part. */
+export type GeometryPane = Extract<(typeof stageRegistry)[number], { kind: "geometry" }>["pane"];
+
+/** Geometry Stage panes in Pipeline order; the payload/Intermediates assembly iterates these. */
+export const geometryPanes: GeometryPane[] = stageRegistry.flatMap((stage) =>
+  stage.kind === "geometry" ? [stage.pane] : [],
+);
 
 /** The Stage a Config slice belongs to. */
 export function stageBySlice(slice: StageSlice): StageEntry {

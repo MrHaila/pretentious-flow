@@ -5,7 +5,7 @@
 // resources across renders. No rAF anywhere.
 
 import { PipelineCache, runGeometry } from "../run";
-import { sampleFieldGrid } from "../field-grid";
+import { geometryPayload } from "../intermediates";
 import { EXPORT_DIMS, type Config } from "../schemas";
 import { GpuRenderer } from "./renderer";
 import type { FrameMsg, WorkerRequest, WorkerResponse } from "./protocol";
@@ -65,15 +65,7 @@ async function handleRender(msg: Extract<WorkerRequest, { type: "render" }>): Pr
     image: imageBitmap,
     post: postBitmap,
     stats: { ...stats, gpuMs },
-    geo: msg.geo
-      ? {
-          field: sampleFieldGrid(geo.field),
-          seedPoints: geo.seedPoints,
-          lines: geo.lines,
-          maskedLines: geo.maskedLines,
-          coloredLines: geo.coloredLines,
-        }
-      : null,
+    geo: msg.geo ? geometryPayload(geo) : null,
   };
   const transfer = [imageBitmap];
   if (postBitmap) transfer.push(postBitmap);

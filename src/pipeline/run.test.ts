@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PipelineCache, runGeometry } from "./run";
-import { stageRegistry } from "./registry";
+import { geometryPanes, stageRegistry } from "./registry";
 import type { Config } from "./schemas";
 
 const base: Config = {
@@ -80,15 +80,15 @@ describe("runGeometry", () => {
 });
 
 describe("registry-derived execution order", () => {
-  it("executes the registry's leading Stages in registry order", () => {
+  it("executes the registry's geometry Stages in registry order", () => {
     const cache = new PipelineCache();
     runGeometry(base, cache);
     // a full-reuse rerun reports every executed Stage, in execution order —
-    // those must be the registry's first stages (geometry), in registry order;
-    // the pixel Stages run in the render worker
+    // exactly the registry's geometry Stages; the pixel Stages run on the GPU
+    // inside the render worker
     const rerun = runGeometry(base, cache);
-    const registryOrder = stageRegistry.map((stage) => stage.pane);
-    expect(rerun.report.reused).toEqual(registryOrder.slice(0, rerun.report.reused.length));
+    expect(rerun.report.reused).toEqual(geometryPanes);
+    expect(rerun.report.reused.length).toBeLessThan(stageRegistry.length);
   });
 });
 

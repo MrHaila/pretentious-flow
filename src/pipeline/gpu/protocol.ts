@@ -1,6 +1,7 @@
 import type { FieldGrid } from "../field-grid";
 import type { Line, Pt } from "../../lib/types";
 import type { Config, Dims } from "../schemas";
+import type { GeometryPane } from "../registry";
 
 /** Wire protocol between the render worker and the main-thread client. */
 
@@ -21,6 +22,13 @@ export interface GeometryPayload {
   maskedLines: Line[];
   coloredLines: Line[];
 }
+
+// Compile-time tie to the registry: the payload's fields are exactly the
+// geometry Stages' panes, both ways — a new geometry Stage without a payload
+// field (or a stale field) fails the build, not the first frame.
+type Never<T extends never> = T;
+export type _PayloadCoversEveryGeometryPane = Never<Exclude<GeometryPane, keyof GeometryPayload>>;
+export type _PayloadHasOnlyGeometryPanes = Never<Exclude<keyof GeometryPayload, GeometryPane>>;
 
 export interface WarmupMsg {
   type: "warmup";

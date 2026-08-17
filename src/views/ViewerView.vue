@@ -6,7 +6,7 @@ import ExportMenu from "../components/ExportMenu.vue";
 import GpuWarning from "../components/GpuWarning.vue";
 import SaveMenu from "../components/SaveMenu.vue";
 import { renderClient, DRAFT_DIMS } from "../pipeline/client";
-import type { Intermediates } from "../pipeline/intermediates";
+import { frameIntermediates, type Intermediates } from "../pipeline/intermediates";
 import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
 import { displayBitmap } from "../lib/bitmap";
 import { getSnapshot } from "../snapshots/api";
@@ -57,17 +57,8 @@ const stopFrames = renderClient.onFrame((frame) => {
   const prev = intermediates.value;
   void forEditor.then((imageClone) => {
     if (!imageClone) return;
-    intermediates.value = {
-      field: frame.geo?.field ?? prev?.field ?? { cols: 0, rows: 0, angles: new Float32Array(0) },
-      seedPoints: frame.geo?.seedPoints ?? prev?.seedPoints ?? [],
-      lines: frame.geo?.lines ?? prev?.lines ?? [],
-      maskedLines: frame.geo?.maskedLines ?? prev?.maskedLines ?? [],
-      coloredLines: frame.geo?.coloredLines ?? prev?.coloredLines ?? [],
-      post: frame.post ?? prev?.post ?? null,
-      // background intermediate = the final composite (same pixels as Image)
-      background: imageClone,
-      image: imageClone,
-    };
+    // pane fallbacks + the background==image rule live pipeline-side now
+    intermediates.value = frameIntermediates(frame, imageClone, prev);
     retire(prev?.post);
     retire(prev?.background);
     retire(prev?.image);
