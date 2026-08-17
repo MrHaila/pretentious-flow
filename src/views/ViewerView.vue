@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import EditorView from "../components/editor/EditorView.vue";
 import ExportMenu from "../components/ExportMenu.vue";
@@ -9,9 +9,10 @@ import { renderClient, DRAFT_DIMS } from "../pipeline/client";
 import type { Intermediates } from "../pipeline/intermediates";
 import { EXPORT_DIMS, PREVIEW_DIMS, type StageSlice } from "../pipeline/schemas";
 import { displayBitmap } from "../lib/bitmap";
-import { getSnapshot, saveSnapshot } from "../snapshots/api";
+import { getSnapshot } from "../snapshots/api";
 import { decodeConfigPayload, deepLinkUrl } from "../snapshots/link";
-import { loadConfig, reroll, setSeed, state } from "../state/store";
+import { save, type SaveMode } from "../snapshots/save";
+import { loadConfig, reroll, state } from "../state/store";
 
 const props = defineProps<{ name?: string }>();
 
@@ -166,25 +167,19 @@ async function copyLink(): Promise<void> {
   }
 }
 
-/** Save: overwrite the current Snapshot in place (first save mints). */
-async function save(overwrite: boolean): Promise<void> {
+/** Save: one call — minting, seed sync, saved-as hint and URL rewrite are the module's choreography. */
+async function onSave(mode: SaveMode): Promise<void> {
   saving.value = true;
   error.value = null;
   try {
-    const name = await saveSnapshot(
-      JSON.parse(JSON.stringify(state.config)),
-      overwrite ? (state.snapshotName ?? undefined) : undefined,
-    );
-    // the snapshot's name is its seed — track any sanitizing the backend did
-    setSeed(name);
-    state.snapshotName = name;
-    // setSeed retriggers the config watcher (which clears savedAs) — set after
-    await nextTick();
-    savedAs.value = name;
+    await save(state.config, mode, {
+      // the artwork is stored now: point the URL at it, `?c=` stripped, so a
+      // reload loads the saved copy instead of the payload
+      rewriteUrl: (name) =>
+        void router.replace({ path: `/view/${encodeURIComponent(name)}`, query: {} }),
+      setSavedAs: (name) => (savedAs.value = name),
+    });
     imported.value = false;
-    // the artwork is stored now: point the URL at it, `?c=` stripped, so a
-    // reload loads the saved copy instead of the payload
-    void router.replace({ path: `/view/${encodeURIComponent(name)}`, query: {} });
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -224,8 +219,8 @@ onBeforeUnmount(() => {
       <SaveMenu
         :saving="saving"
         :target="state.snapshotName"
-        @save="save(true)"
-        @save-new="save(false)"
+        @save="onSave('overwrite')"
+        @save-new="onSave('new')"
       />
       <ExportMenu
         :exporting="exporting"
