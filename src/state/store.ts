@@ -3,7 +3,7 @@ import { randomName } from "../lib/names";
 import { randomSeed } from "../lib/rng";
 import type { Config, StageSlice } from "../pipeline/schemas";
 import { slicesByCategory, type RandomizeCategory } from "../pipeline/registry";
-import { randomizeSlice } from "../components/editor/controls";
+import { randomizeSlice } from "../config/declarations";
 import * as flowField from "../config/flow-field";
 import * as seedPoints from "../config/seed-points";
 import * as pathTracing from "../config/path-tracing";

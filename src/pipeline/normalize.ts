@@ -1,8 +1,10 @@
+import { sliceDefaults } from "../config/declarations";
 import type { Config } from "./schemas";
 
-const DEFAULT_BACKGROUND = { hue: 230, lightness: 5.5 };
-/** Coloring glow knobs added after the first snapshots; 0/0 = off, gain 5. */
-const COLORING_DEFAULTS = { widthBoost: 0, turnBoost: 0, turnSharpness: 5 };
+/** Coloring glow knobs added after the first snapshots — backfilled from the
+ * declared defaults (their identity as late additions is migration knowledge;
+ * their values come from the one source). */
+const GLOW_KEYS = ["widthBoost", "turnBoost", "turnSharpness"] as const;
 
 /**
  * Upgrade a legacy snapshot Config in place:
@@ -22,7 +24,7 @@ export function normalizeConfig(raw: Record<string, unknown>): Config {
     config.post = postRest;
     delete config.rasterize;
   }
-  if (!config.background) config.background = { ...DEFAULT_BACKGROUND };
+  if (!config.background) config.background = { ...sliceDefaults.background };
   // pre-lines-era configs: the lines stages derived from the flow stream —
   // backfill from it so saved art renders bit-identical
   const subSeeds = config.subSeeds as Record<string, unknown> | undefined;
@@ -38,8 +40,8 @@ export function normalizeConfig(raw: Record<string, unknown>): Config {
   const coloring = config.coloring as Record<string, unknown> | undefined;
   if (coloring) {
     const next = { ...coloring };
-    for (const [key, value] of Object.entries(COLORING_DEFAULTS)) {
-      if (!(key in next)) next[key] = value;
+    for (const key of GLOW_KEYS) {
+      if (!(key in next)) next[key] = sliceDefaults.coloring[key];
     }
     config.coloring = next;
   }

@@ -2,7 +2,8 @@
 import { reactive } from "vue";
 import { state, setSlice } from "../../state/store";
 import type { StageSlice } from "../../pipeline/schemas";
-import { formatValue, randomizeSlice, type StageControls } from "./controls";
+import { randomizeSlice } from "../../config/declarations";
+import { formatValue, type StageControls } from "./controls";
 
 const props = defineProps<{ stage: StageControls }>();
 const emit = defineEmits<{ draft: [slice: StageSlice, values: Record<string, unknown>] }>();

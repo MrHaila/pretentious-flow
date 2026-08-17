@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import storeSource from "./store.ts?raw";
 import {
   categorySlices,
   defaultConfig,
@@ -7,6 +8,12 @@ import {
   state,
   type SubSeedCategory,
 } from "./store";
+
+describe("store module seams", () => {
+  it("imports generation semantics from config declarations, not the editor (no state→UI imports)", () => {
+    expect(storeSource).not.toMatch(/["'][^"']*components\//);
+  });
+});
 
 describe("randomConfig", () => {
   it("keeps the full Config shape", () => {

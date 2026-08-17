@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { background as backgroundDefaults } from "../config/background";
+import { coloring as coloringDefaults } from "../config/coloring";
 import { normalizeConfig } from "./normalize";
 
 describe("normalizeConfig", () => {
@@ -26,12 +28,12 @@ describe("normalizeConfig", () => {
     expect(config.post.background).toBeUndefined();
     expect(config.post.lineOpacity).toBeUndefined();
     expect(config.post.bloomIntensity).toBe(0.5);
-    expect(config.background).toEqual({ hue: 230, lightness: 5.5 });
+    expect(config.background).toEqual(backgroundDefaults);
     // bloom/tone keys survive untouched
     expect(config.post.toneContrast).toBe(1.25);
-    // missing glow knobs backfilled
-    expect(config.coloring.widthBoost).toBe(0);
-    expect(config.coloring.turnSharpness).toBe(5);
+    // missing glow knobs backfilled from the declared defaults
+    expect(config.coloring.widthBoost).toBe(coloringDefaults.widthBoost);
+    expect(config.coloring.turnSharpness).toBe(coloringDefaults.turnSharpness);
   });
 
   it("keeps a modern config as-is apart from copying", () => {
@@ -63,7 +65,18 @@ describe("normalizeConfig", () => {
     const coloring = normalizeConfig(glowEra).coloring as unknown as Record<string, unknown>;
     expect(coloring.widthBoost).toBe(40);
     expect(coloring.turnBoost).toBe(30);
-    expect(coloring.turnSharpness).toBe(5);
+    expect(coloring.turnSharpness).toBe(coloringDefaults.turnSharpness);
+  });
+
+  it("backfills from the live slice defaults — no hand-synced copies in this module", () => {
+    const config = normalizeConfig({ seed: "x", coloring: {} }) as unknown as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(config.background).toEqual(backgroundDefaults);
+    for (const key of ["widthBoost", "turnBoost", "turnSharpness"] as const) {
+      expect(config.coloring[key]).toBe(coloringDefaults[key]);
+    }
   });
 
   it("backfills a pre-lines-era snapshot's lines sub-seed from flow — look preserved", () => {
