@@ -37,9 +37,19 @@ How it runs:
 - All rendering happens inside a [Web Worker](src/pipeline/gpu/) that owns the persistent WebGPU device; frames arrive on the main thread as transferred ImageBitmaps.
 - Slider drags send cheap one-in-flight draft renders; the full preview recomputes on release ([client.ts](src/pipeline/client.ts)).
 
-## Yeah but why make it like this and not like X?
+## Any learnings?
 
 I happen to like TS+Vue and wanted to try the new-as-of-this-writing GLM-5.3 model with OpenCode and Matt's skills. Happily enough, the model was able to really productively work on this stack other than previewing rendering results.
+
+High test coverage and no manual code review. Only constant manual smoke testing.
+
+As I write this:
+
+- Sessions: 55
+- Prompts: 168
+- Tokens: 5.45M input, 646K output, 211.5M cache read
+
+5/5 would vibe like this again but with more interactive prompting and less loooong planning loops.
 
 ## Make it yours
 
