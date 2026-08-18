@@ -98,15 +98,18 @@ export const geometryPanes: GeometryPane[] = stageRegistry.flatMap((stage) =>
   stage.kind === "geometry" ? [stage.pane] : [],
 );
 
+/** Registry entry union — keeps pane literals narrow (StageEntry widens to StageName). */
+type RegistryStage = (typeof stageRegistry)[number];
+
 /** The Stage a Config slice belongs to. */
-export function stageBySlice(slice: StageSlice): StageEntry {
+export function stageBySlice(slice: StageSlice): RegistryStage {
   const stage = stageRegistry.find((s) => s.slice === slice);
   if (!stage) throw new Error(`no Stage declared for Config slice "${slice}"`);
   return stage;
 }
 
 /** The named Intermediate (cache/report/pane name) a Stage's output lives under. */
-export function paneOf(slice: StageSlice): StageName {
+export function paneOf(slice: StageSlice): PaneName {
   return stageBySlice(slice).pane;
 }
 

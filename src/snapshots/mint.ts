@@ -1,4 +1,4 @@
-import { randomName } from "../lib/names";
+import { randomName } from "../lib/names.js";
 
 /** Mint dependencies — injectable so tests need no storage, fs, or rng. */
 export interface MintNameOptions {
