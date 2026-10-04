@@ -64,19 +64,19 @@ Point your favourite agents at the project and they'll figure out my documentati
 ## Commands
 
 ```sh
-pnpm install
-pnpm dev          # dev server (auto-seeds snapshots/first-light.json on first run)
-pnpm check        # format + lint + typecheck
-pnpm test         # unit tests (lib + pipeline + editor + snapshots)
-pnpm test:e2e     # Playwright, installed Chrome (~3s): gallery, viewer, save name minting, 5120×2880 PNG export
-pnpm test:e2e:preview  # preview-mode smoke: prod build via preview server — storage switch, bundled defaults, deep links
-pnpm test:render  # manual pre-release perf gate (headed Chrome): freeze floor, draft/commit latency, export ceiling, run-once assertion
-pnpm og [name]    # regenerate public/og-image.png (1200×630) from a Snapshot via the full-res export path
+bun install
+bun run dev          # dev server (auto-seeds snapshots/first-light.json on first run)
+bun run check        # format + lint + typecheck
+bun run test         # unit tests (lib + pipeline + editor + snapshots)
+bun run test:e2e     # Playwright, installed Chrome (~3s): gallery, viewer, save name minting, 5120×2880 PNG export
+bun run test:e2e:preview  # preview-mode smoke: prod build via preview server — storage switch, bundled defaults, deep links
+bun run test:render  # manual pre-release perf gate (headed Chrome): freeze floor, draft/commit latency, export ceiling, run-once assertion
+bun run og [name]    # regenerate public/og-image.png (1200×630) from a Snapshot via the full-res export path
 ```
 
 ## Deploy
 
-`pnpm build` produces a self-contained static bundle in `dist/` — upload it to any static host at a subdomain root.
+`bun run build` produces a self-contained static bundle in `dist/` — upload it to any static host at a subdomain root.
 
 ## License
 

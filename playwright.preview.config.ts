@@ -17,7 +17,7 @@ export default defineConfig({
   },
   // always a fresh build+serve — a reused stale preview could false-pass
   webServer: {
-    command: "pnpm build && pnpm exec vp preview --port 4173 --strictPort",
+    command: "bun run build && bunx vp preview --port 4173 --strictPort",
     url: "http://localhost:4173",
     reuseExistingServer: false,
     timeout: 240_000,

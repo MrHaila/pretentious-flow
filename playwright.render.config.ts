@@ -16,7 +16,7 @@ export default defineConfig({
     headless: false,
   },
   webServer: {
-    command: "pnpm exec vp dev --port 5173 --strictPort",
+    command: "bunx vp dev --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: true,
     stdout: "ignore",

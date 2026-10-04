@@ -17,9 +17,9 @@ const router = createRouter({
 
 createApp(App).use(router).mount("#app");
 
-// Perf-gate bridge (pnpm test:render, dev server only): the headed harness
+// Perf-gate bridge (bun run test:render, dev server only): the headed harness
 // correlates input timing against render-client events and worker GPU submits.
-// exportPng additionally serves `pnpm og` (full-res render through the
+// exportPng additionally serves `bun run og` (full-res render through the
 // existing export path, no download UI).
 declare global {
   interface Window {

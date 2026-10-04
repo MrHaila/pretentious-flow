@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { painted, pngDims } from "./helpers";
 
 /**
- * `pnpm og [snapshot-name]` — renders a Snapshot through the existing
+ * `bun run og [snapshot-name]` — renders a Snapshot through the existing
  * full-res export path, center-crops 5120×2880 → 1200×630 (40:21), and
  * writes the PNG into public/. Art only, no text overlay; deterministic
  * per snapshot. The spec's config reads OG_SNAPSHOT (set by scripts/og.mjs).
